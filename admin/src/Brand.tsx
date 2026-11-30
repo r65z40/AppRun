@@ -481,7 +481,7 @@ function Legal({ get, save }: { get: (k: string) => string; save: Save }) {
 }
 
 /* ---------- Règles de l'app ---------- */
-// Mêmes valeurs par défaut que RULES dans app/src/brand.ts. La fréquence des pubs (ad_*) se règle page Publicité :
+// Mêmes valeurs par défaut que RULES dans app/src/brand.ts. La fréquence des pubs (ad_*) et AdMob (admob_*) se règlent page Publicité :
 // ces clés restent dans APP_RULES et sont gardées telles quelles ici.
 const RULES_DEF = {
   default_rubrics: ['france', 'monde', 'eco', 'tech'], default_quota: 24, quota_max: 60, next_edition: '6 h 00',
@@ -547,7 +547,7 @@ function Rules({ raw, save }: { raw: string; save: Save }) {
         </div>
       </section>
       <div className="setting-actions sticky-actions">
-        <button className="btn ghost" disabled={!raw} onClick={() => { const ads = Object.fromEntries(Object.entries(parse(raw, {} as Record<string, unknown>)).filter(([k]) => /^(ad_|flash_ad_|rubric_ad_)/.test(k))); save('APP_RULES', Object.keys(ads).length ? JSON.stringify(ads) : '', 'Règles d’origine rétablies (la fréquence des pubs est gardée)'); }}>Revenir aux règles d’origine</button>
+        <button className="btn ghost" disabled={!raw} onClick={() => { const ads = Object.fromEntries(Object.entries(parse(raw, {} as Record<string, unknown>)).filter(([k]) => /^(ad_|flash_ad_|rubric_ad_|admob_)/.test(k))); save('APP_RULES', Object.keys(ads).length ? JSON.stringify(ads) : '', 'Règles d’origine rétablies (la fréquence des pubs est gardée)'); }}>Revenir aux règles d’origine</button>
         <button className="btn primary" disabled={!changed || bad} onClick={() => save('APP_RULES', Object.keys(diff).length ? JSON.stringify(diff) : '')}>{bad ? 'Vérifiez les champs' : 'Enregistrer'}</button>
       </div>
     </>

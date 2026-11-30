@@ -13,6 +13,7 @@ import { RUBRICS } from './src/content';
 import * as SplashScreen from 'expo-splash-screen';
 import { buildColumns, demoCard, rubricOf, seedComments } from './src/edition';
 import { adHit, loadAds } from './src/ads';
+import { startAdMob } from './src/admob';
 import { Feed } from './src/Feed';
 import { SummarySheet, CommentsSheet } from './src/Sheets';
 import { Bravo, End, Onboarding, PastDays, Settings, Toast, Welcome, type OnbResult, type Prefs } from './src/Screens';
@@ -155,6 +156,8 @@ function Main() {
   const [showPremium, setShowPremium] = useState(false);
   const premiumFor = (np: Prefs) => (acc.accountsOn ? acc.isPremium(me) : np.premium) || bought;
   const premium = premiumFor(p);
+  // Google AdMob (remplissage des pubs) : consentement puis démarrage, une fois dans le fil, jamais pour Premium.
+  useEffect(() => { if (phase === 'feed' && !premium) startAdMob().then((on) => on && setFlashVer((v) => v + 1)); }, [phase, premium]);
   useEffect(() => { storeLogin(me?.uid ?? null); if (!me) setBought(false); }, [me?.uid]);
   // Algorithme « Mon édition » : recalculé quand les réglages, le compte, les goûts ou l'édition changent.
   const [picks, setPicks] = useState<Pick[] | null>(null);
@@ -664,6 +667,7 @@ function Main() {
           limit={limit}
           reactions={reactions}
           seen={seen}
+          adsPersonalized={p.adsPersonalized}
           commentCount={commentCount}
           parallax={p.parallax}
           tiltX={tiltX}

@@ -312,9 +312,10 @@ function Split({ stats }: { stats: Stat[] }) {
 
 /* ---------- Fréquence des pubs (réglage APP_RULES, lu par l'app à chaque ouverture) ---------- */
 // Mêmes valeurs par défaut que RULES dans app/src/brand.ts.
-const FREQ_DEF = { ad_first: 3, ad_every: 6, flash_ad_every: 5, rubric_ad_every: 0 };
+const FREQ_DEF = { ad_first: 3, ad_every: 6, flash_ad_every: 5, rubric_ad_every: 0, admob_ios: '', admob_android: '' };
 type Freq = typeof FREQ_DEF;
 const NEVER = 0;
+const UNIT = /^ca-app-pub-\d+\/\d+$/;
 function Frequency({ say }: { say: (m: string) => void }) {
   const [raw, setRaw] = useState<string | null>(null);
   const [f, setF] = useState<Freq>(FREQ_DEF);
@@ -330,12 +331,13 @@ function Frequency({ say }: { say: (m: string) => void }) {
   let all: Record<string, unknown> = {};
   try { all = raw ? JSON.parse(raw) : {}; } catch {}
   const saved = { ...FREQ_DEF, ...Object.fromEntries(Object.entries(all).filter(([k]) => k in FREQ_DEF)) } as Freq;
+  const bad = [f.admob_ios, f.admob_android].some((v) => v && !UNIT.test(v));
   const dirty = JSON.stringify(saved) !== JSON.stringify(f);
   const save = async () => {
     // On garde les autres règles de l'app (Personnalisation > Règles) ; seules les valeurs changées sont écrites.
     const next: Record<string, unknown> = { ...all };
     for (const k of Object.keys(FREQ_DEF) as (keyof Freq)[]) { if (f[k] === FREQ_DEF[k]) delete next[k]; else next[k] = f[k]; }
-    try { await api.setSetting('APP_RULES', Object.keys(next).length ? JSON.stringify(next) : ''); await read(); say('Fréquence enregistrée : visible dans l’app à la prochaine ouverture'); }
+    try { await api.setSetting('APP_RULES', Object.keys(next).length ? JSON.stringify(next) : ''); await read(); say('Réglages des pubs enregistrés : visibles dans l’app à la prochaine ouverture'); }
     catch (e) { say(e instanceof Error ? e.message : 'Enregistrement impossible'); }
   };
   const count = (n: number, first: number, every: number) => (every ? Math.max(0, Math.ceil((n - first + 1) / every)) : 0);
@@ -354,9 +356,17 @@ function Frequency({ say }: { say: (m: string) => void }) {
       {sel('ad_every', 'Mon édition : ensuite, une pub toutes les', `Pour une édition de 24 infos : ${count(24, f.ad_first, f.ad_every)} pubs.`, [3, 4, 5, 6, 8, 10, 12, 15, 20], (n) => `${n} infos`)}
       {sel('flash_ad_every', 'Dernière minute : une pub toutes les', 'Les infos tombent au fil de la journée (12 au plus par jour) : la pub se glisse entre elles.', [NEVER, 3, 4, 5, 6, 8, 10], (n) => `${n} infos`)}
       {sel('rubric_ad_every', 'Autres rubriques : une pub toutes les', 'Quand le lecteur continue à glisser vers France, Monde, Tech…', [NEVER, 4, 5, 6, 8, 10, 12, 15], (n) => `${n} infos`)}
+      <h3 style={{ marginTop: 18 }}>Google AdMob (remplissage)</h3>
+      <p className="muted small">Quand aucune campagne maison n’est en cours pour un emplacement, la vraie app (iPhone, Android) affiche à la place une pub Google. Jamais sur le web, jamais pour Premium, jamais après un sujet sensible. Laissez vide pour couper. Les affichages sont comptés par Google, dans votre compte AdMob.</p>
+      {(['admob_ios', 'admob_android'] as const).map((k) => (
+        <div className="setting" key={k}>
+          <div><b>Bloc d’annonces {k === 'admob_ios' ? 'iPhone' : 'Android'}</b><p className="muted small">Format « Bannière » dans AdMob. Il ressemble à ca-app-pub-1234567890123456/1234567890.</p></div>
+          <input value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value.trim() })} placeholder="vide = coupé" aria-label={`Bloc d’annonces ${k}`} />
+        </div>
+      ))}
       <div className="setting-actions" style={{ marginTop: 12 }}>
         <span className="muted small">Jamais juste après un sujet sensible : la pub glisse après l’info suivante. Plus de pubs = plus d’affichages pour tenir les objectifs.</span>
-        <button className="btn primary" disabled={!dirty} onClick={save}>Enregistrer</button>
+        <button className="btn primary" disabled={!dirty || bad} onClick={save}>{bad ? 'Identifiant AdMob invalide' : 'Enregistrer'}</button>
       </div>
     </section>
   );
