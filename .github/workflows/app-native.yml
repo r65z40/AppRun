@@ -59,7 +59,8 @@ jobs:
           # Le vrai contenu : adresse et clé publique de la base, données à la version fabriquée.
           jq --arg u "${{ vars.SUPABASE_URL }}" --arg k "${{ vars.SUPABASE_ANON_KEY }}" \
             --arg w "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/" \
-            '.build.preview.env = {EXPO_PUBLIC_SUPABASE_URL:$u, EXPO_PUBLIC_SUPABASE_ANON_KEY:$k, EXPO_PUBLIC_WEB_URL:$w}
+            --arg aa "${{ vars.ADMOB_ANDROID_APP_ID }}" --arg ai "${{ vars.ADMOB_IOS_APP_ID }}" \
+            '.build.preview.env = {EXPO_PUBLIC_SUPABASE_URL:$u, EXPO_PUBLIC_SUPABASE_ANON_KEY:$k, EXPO_PUBLIC_WEB_URL:$w, ADMOB_ANDROID_APP_ID:$aa, ADMOB_IOS_APP_ID:$ai}
              | .build.testflight.env = .build.preview.env' eas.json > e && mv e eas.json
       - run: npm ci
       - name: Relier au projet Expo

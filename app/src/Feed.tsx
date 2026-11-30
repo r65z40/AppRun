@@ -30,6 +30,7 @@ import { RULES } from './brand';
 import { Icon, Press, Rich } from './ui';
 import { feel } from './feel';
 import { adHit } from './ads';
+import { AdMobCard } from './admob';
 import { shareArticle } from './ShareCard';
 import type { Signal } from './algo';
 
@@ -61,6 +62,8 @@ export type FeedApi = {
   myEmoji: Record<string, string>;
   onEmoji: (a: Article, e: string | null) => void;
   onToast: (msg: string) => void;
+  /** Le lecteur a accepté les pubs ciblées (pubs Google AdMob). */
+  adsPersonalized: boolean;
   /** Ce que fait le lecteur, pour l'algorithme « Mon édition » (source, clic, partage). */
   onSignal: (a: Article, k: Signal) => void;
   /** « Moins de sujets comme ça » depuis « Pourquoi cette info ? ». */
@@ -368,6 +371,16 @@ function CardContent({ card, k, here, step, W, H, tag, why, api, bottom, tiltX, 
               </Pressable>
             ))}
           </View>
+        </Animated.View>
+      </View>
+    );
+  }
+  if (isAd(card) && card.c.id === 'admob') {
+    return (
+      <View style={box} pointerEvents="box-none" aria-hidden={!here}>
+        <Animated.View style={[styles.content, pad, { alignItems: 'center', gap: 14 }]}>
+          <Text maxFontSizeMultiplier={MAX_SCALE} style={[styles.kicker, { alignSelf: 'flex-start' }]} {...nav}>PUBLICITÉ</Text>
+          <AdMobCard personalized={api.adsPersonalized} />
         </Animated.View>
       </View>
     );

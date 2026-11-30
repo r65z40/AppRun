@@ -78,3 +78,13 @@ GitHub fabrique l'app, Sideloadly (gratuit, PC Windows ou Mac) l'installe par c�
    puis Réglages > Confidentialité et sécurité > Mode développeur > activer.
 
 Au bout de 7 jours : relancer Sideloadly avec le même fichier.
+
+## Pubs Google AdMob (remplissage)
+Quand aucune campagne maison n'est en cours, la vraie app montre une pub Google à la place. Jamais sur le web ni dans Expo Go, jamais pour Premium, jamais après un sujet sensible.
+
+1. Sur https://admob.google.com : ajouter l'app (iPhone et Android), puis un **bloc d'annonces « Bannière »** pour chacune.
+2. Dans AdMob > Confidentialité et messages : créer le **message RGPD** (Europe) et, pour iPhone, le **message d'explication IDFA** (il enchaîne la demande « Autoriser le suivi » d'Apple).
+3. GitHub > Settings > Secrets and variables > Actions > **Variables** : `ADMOB_ANDROID_APP_ID` et `ADMOB_IOS_APP_ID` (identifiants d'application, avec un `~`). Puis refaire un build (« App native à essayer »).
+4. Back office > Publicité > « Google AdMob » : coller les identifiants des blocs d'annonces (avec un `/`). Vide = coupé.
+
+Sans les variables de l'étape 3, l'app utilise les identifiants de test de Google : elle démarre, mais aucune vraie pub n'est payée.
