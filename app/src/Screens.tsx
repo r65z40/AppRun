@@ -11,35 +11,11 @@ import { accountsOn, legalText } from './account';
 import { SavedTime } from './Badges';
 import { AppIcon, Chip, GradButton, SoftButton, Toggle, st } from './ui';
 import { feel } from './feel';
-import { isoDay, shortDay, todayLabel, tomorrowLabel } from './dates';
+import { isoDay, shortDay, tomorrowLabel } from './dates';
 import { WEEK, loadEditionDates } from './remote';
 
 const DRAWER = Easing.bezier(0.32, 0.72, 0, 1);
 const OUT = Easing.bezier(0.23, 1, 0.32, 1);
-
-/* ---------- Lancement : moins de 2 secondes (§4.2) ---------- */
-export function Splash({ onDone }: { onDone: () => void }) {
-  const o = useSharedValue(0);
-  const s = useSharedValue(0.96);
-  useEffect(() => {
-    o.value = withTiming(1, { duration: 300, easing: OUT });
-    s.value = withTiming(1, { duration: 500, easing: OUT });
-    const t = setTimeout(onDone, 1500);
-    return () => clearTimeout(t);
-  }, []);
-  const a = useAnimatedStyle(() => ({ opacity: o.value, transform: [{ scale: s.value }] }));
-  return (
-    <Animated.View exiting={FadeOut.duration(350)} style={StyleSheet.absoluteFill}>
-      <LinearGradient colors={GRAD3} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
-        <Animated.View style={[{ alignItems: 'center', gap: 12 }, a]}>
-          <AppIcon size={64} glass />
-          <Text style={{ color: '#fff', fontFamily: F.black, fontSize: 72, letterSpacing: -2.5 }}>{BRAND.name}</Text>
-          <Text style={{ color: 'rgba(255,255,255,0.9)', fontFamily: F.regular, fontSize: 17 }}>{todayLabel()}</Text>
-        </Animated.View>
-      </LinearGradient>
-    </Animated.View>
-  );
-}
 
 /* ---------- Première ouverture (§4.1) ---------- */
 /** premium : le lecteur veut voir l'offre Premium dès la fin de la présentation. */
