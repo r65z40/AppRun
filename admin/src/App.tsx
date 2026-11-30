@@ -8,7 +8,7 @@ import { BadgesPage } from './Badges';
 import { ReferralPage } from './Referral';
 import { BrandPage } from './Brand';
 import { CostEstimate } from './Cost';
-import { api, AUDIENCES, LINK, type AppMessage, type Audience, ENGINE_URL, type AuditEntry, type Dashboard, type EngineStatus, type ModerationCost, type Reader, type ReaderDetail, type ReaderFilter, type TopArticle, type ReadingStats, FLASH_URL, SOURCES_URL, PHOTO_TAGS, RUBRICS, type RubricHint, type Article, type Comment, type Edition, type Fact, type EngineRun, type LaunchWhat, type Flash, type Setting, type Me, type Profile, type Report, type Role, type Source, type SpendDay, type Status } from './data';
+import { api, AUDIENCES, LINK, type AppMessage, type Audience, ENGINE_URL, type AuditEntry, type Dashboard, type EngineStatus, type ModerationCost, type Reader, type ReaderDetail, type ReaderFilter, type TopArticle, type ReadingStats, FLASH_URL, SOURCES_URL, PHOTO_TAGS, RUBRICS, type RubricHint, type Article, type Comment, type Edition, type Fact, type EngineRun, type LaunchWhat, type Flash, type Setting, type Me, type Profile, type ProfileReport, type Report, type Role, type Source, type SpendDay, type Status } from './data';
 
 type Page = 'dashboard' | 'readers' | 'algo' | 'follow' | 'badges' | 'referral' | 'audit' | 'edition' | 'flash' | 'messages' | 'ai' | 'moderation' | 'ads' | 'premium' | 'team' | 'settings' | 'brand';
 // Menu : une page par ligne, avec son groupe. Un groupe sans page visible n'est pas affiché.
@@ -1346,19 +1346,21 @@ const until = (iso: string) => new Date(iso).toLocaleString('fr-FR', { timeZone:
 
 function ModerationPage({ say }: { say: (m: string) => void }) {
   const [reports, setReports] = useState<Report[]>([]);
+  const [profiles, setProfiles] = useState<ProfileReport[]>([]);
   const [comments, setComments] = useState<Comment[]>([]);
   const [banned, setBanned] = useState<Profile[]>([]);
-  const [tab, setTab] = useState<'reports' | 'recent' | 'banned'>('reports');
+  const [tab, setTab] = useState<'reports' | 'profiles' | 'recent' | 'banned'>('reports');
   const [autoSuspend, setAutoSuspend] = useState<string | null>(null); // null = réglage réservé aux admins
-  const load = () => Promise.all([api.reports().then(setReports), api.comments().then(setComments), api.banned().then(setBanned)]);
+  const load = () => Promise.all([api.reports().then(setReports), api.profileReports().then(setProfiles).catch(() => setProfiles([])), api.comments().then(setComments), api.banned().then(setBanned)]);
   const act = async (f: () => Promise<void>, msg: string) => {
     try { await f(); await load(); say(msg); } catch (e) { say(e instanceof Error ? e.message : 'Action impossible'); }
   };
-  const ban = (c?: Comment) => {
+  type Author = Pick<Comment, 'user_id' | 'pseudo'>;
+  const ban = (c?: Author) => {
     const reason = c && prompt(`Bannir ${c.pseudo ?? 'ce lecteur'} ? Ses commentaires disparaissent de l'app et il ne pourra plus commenter ni signaler.\nMotif (facultatif) :`, '');
     if (c && reason !== null) act(() => api.setBanned(c.user_id, true, reason), `${c.pseudo ?? 'Lecteur'} banni`);
   };
-  const suspend = (c?: Comment) => {
+  const suspend = (c?: Author) => {
     const reason = c && prompt(`Suspendre ${c.pseudo ?? 'ce lecteur'} 7 jours ? Il lit toujours l'app mais ne commente plus.\nMotif (facultatif) :`, '');
     if (c && reason !== null) act(() => api.suspend(c.user_id, 7, reason), `${c.pseudo ?? 'Lecteur'} suspendu 7 jours`);
   };
@@ -1376,6 +1378,7 @@ function ModerationPage({ say }: { say: (m: string) => void }) {
       <header className="head"><div><div className="eyebrow">Modération</div><h1>Commentaires</h1><p className="muted">70 caractères maximum, signalables par les lecteurs. Les insultes sont refusées automatiquement (liste modifiable dans Réglages). Un commentaire masqué disparaît de l'app ; un lecteur suspendu ne commente plus pendant quelques jours ; un lecteur banni, plus jamais.</p></div></header>
       <div className="tabs">
         <button className={tab === 'reports' ? 'on' : ''} onClick={() => setTab('reports')}>Signalements <b>{grouped.length}</b></button>
+        <button className={tab === 'profiles' ? 'on' : ''} onClick={() => setTab('profiles')}>Profils signalés <b>{profiles.length}</b></button>
         <button className={tab === 'recent' ? 'on' : ''} onClick={() => setTab('recent')}>Derniers commentaires <b>{comments.length}</b></button>
         <button className={tab === 'banned' ? 'on' : ''} onClick={() => setTab('banned')}>Sanctions <b>{banned.length}</b></button>
       </div>
@@ -1398,6 +1401,22 @@ function ModerationPage({ say }: { say: (m: string) => void }) {
             </article>
           );
         }) : <p className="muted empty">Aucun signalement en attente.</p>
+      ) : tab === 'profiles' ? (
+        profiles.length ? profiles.map((p) => (
+          <article key={p.profile_id} className="card">
+            <div className="body">
+              <div className="line"><span className="pill rejected">{p.n} signalement{p.n > 1 ? 's' : ''}</span></div>
+              <h3>{p.pseudo ?? 'Lecteur sans pseudo'}</h3>
+              <p className="muted small">Pseudo signalé depuis sa fiche · dernier signalement {ago(p.last)}</p>
+            </div>
+            <div className="btns">
+              <button className="btn primary sm" onClick={() => act(() => api.resetPseudo(p.profile_id).then(() => api.closeProfileReports(p.profile_id)), 'Pseudo remplacé par un pseudo neutre')}>Remplacer le pseudo</button>
+              <button className="btn sm" onClick={() => act(() => api.closeProfileReports(p.profile_id), 'Signalement classé')}>Laisser</button>
+              <button className="btn ghost sm" onClick={() => suspend({ user_id: p.profile_id, pseudo: p.pseudo })}>Suspendre 7 j</button>
+              <button className="btn ghost sm" onClick={() => ban({ user_id: p.profile_id, pseudo: p.pseudo })}>Bannir</button>
+            </div>
+          </article>
+        )) : <p className="muted empty">Aucun profil signalé.</p>
       ) : tab === 'banned' ? (
         <>
           {autoSuspend !== null ? (

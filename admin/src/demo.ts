@@ -1,5 +1,5 @@
 // Données fictives : le back office fonctionne sans Supabase pour qu'on puisse l'essayer.
-import { RUBRICS, type Api, type AppMessage, type Article, type AuditEntry, type Dashboard, type EngineStatus, type Comment, type EngineRun, type Setting, type Edition, type Flash, type Profile, type Report, type RubricHint, type Source } from './data';
+import { RUBRICS, type Api, type AppMessage, type Article, type AuditEntry, type Dashboard, type EngineStatus, type Comment, type EngineRun, type Setting, type Edition, type Flash, type Profile, type ProfileReport, type Report, type RubricHint, type Source } from './data';
 
 const today = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris' }).format(new Date());
 const yday = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris' }).format(new Date(Date.now() - 86400e3));
@@ -51,6 +51,7 @@ let comments: Comment[] = [
   ['Encore une grève, ils exagèrent vraiment tous ces…', 'anonyme42', 'a1', 'visible'], ['Lu dans le métro en 30 secondes, parfait.', 'Inès', 'a4', 'visible'],
 ].map(([text, pseudo, article_id, status], i) => ({ id: `c${i}`, article_id: article_id!, user_id: `u${i}`, text: text!, status: status as Comment['status'], created_at: iso(i + 1), pseudo, article_title: articles.find((a) => a.id === article_id)?.title }));
 let reports: Report[] = [{ id: 'r1', comment_id: 'c2', reason: 'Propos agressifs', resolved: false, created_at: iso(1) }];
+let profileReports: ProfileReport[] = [{ profile_id: 'u2', pseudo: 'anonyme42', n: 2, last: iso(2) }];
 let team: Profile[] = [
   { id: 'u-admin', pseudo: 'fen', email: 'admin@exemple.fr', role: 'admin', premium: true, created_at: iso(200) },
   { id: 'u-ed', pseudo: 'redaction_matin', email: 'redaction@exemple.fr', role: 'editor', premium: false, created_at: iso(100) },
@@ -174,6 +175,8 @@ export function demoApi(): Api {
     async saveSource(s) { sources = s.id ? sources.map((x) => (x.id === s.id ? { ...x, ...s } : x)) : [...sources, { id: `s${Date.now()}`, name: '', url: '', rubric_hint: null, active: true, last_fetch_at: null, last_error: null, ...s }]; },
     reports: () => wait(reports.filter((r) => !r.resolved).map((r) => ({ ...r, comment: comments.find((c) => c.id === r.comment_id) }))),
     async resolveReport(r, hide) { if (hide) comments = comments.map((c) => (c.id === r.comment_id ? { ...c, status: 'hidden' } : c)); reports = reports.map((x) => (x.comment_id === r.comment_id ? { ...x, resolved: true } : x)); },
+    profileReports: () => wait(profileReports),
+    async closeProfileReports(id) { profileReports = profileReports.filter((r) => r.profile_id !== id); },
     comments: () => wait(comments),
     async setComment(id, status) { comments = comments.map((c) => (c.id === id ? { ...c, status } : c)); },
     async setBanned(id, ban, reason) {

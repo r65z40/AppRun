@@ -540,6 +540,13 @@ function Main() {
       acc.reportComment(c.id).then(() => showToast('Merci, l’équipe va vérifier ce commentaire.')).catch(() => showToast('Signalement non envoyé. Réessayez.'));
     });
   };
+  const flagProfile = (c: Comment) => {
+    const a = cmts;
+    if (!a || !acc.isLive(a.id)) return showToast('Merci, l’équipe va vérifier ce profil.');
+    withAccount('Connectez-vous pour signaler un profil.', () => {
+      acc.reportProfile(c.id).then(() => showToast('Merci, l’équipe va vérifier ce profil.')).catch(() => showToast('Signalement non envoyé. Réessayez.'));
+    });
+  };
   const blockComment = (c: Comment) => {
     const a = cmts;
     if (!a) return;
@@ -739,6 +746,7 @@ function Main() {
         onSend={sendComment}
         onVote={voteComment}
         onFlag={flagComment}
+        onFlagProfile={flagProfile}
         onDelete={deleteComment}
         onBlock={blockComment}
         loadCard={(c) => (acc.isLive(c.id) ? acc.readerCard(c.id) : Promise.resolve(demoCard(c)))}

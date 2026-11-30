@@ -347,6 +347,11 @@ export async function reportComment(commentId: string) {
   }
 }
 
+/** Signaler le profil (pseudo) de l'auteur de ce commentaire. */
+export async function reportProfile(commentId: string) {
+  await api('rpc/report_profile', { method: 'POST', body: { cid: commentId } });
+}
+
 /** Ne plus voir les commentaires de l'auteur de ce commentaire. */
 export async function blockAuthor(commentId: string) {
   await api('rpc/block_author', { method: 'POST', body: { cid: commentId } });

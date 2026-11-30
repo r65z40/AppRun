@@ -19,12 +19,17 @@ psql "$DB" -v ON_ERROR_STOP=1 -q -f test/premium.sql | grep -E "^(OK|ÉCHEC|f$)"
 echo "--- Modération autonome : l'IA tranche les signalements restants"
 psql "$DB" -qc "insert into reports (comment_id, user_id) select id, '00000000-0000-0000-0000-000000000001' from comments where text = 'c1'" \
   -c "update comments set text = 'Quel idiot' where text = 'c1'"
+# Profil signalé depuis sa fiche (via un de ses commentaires) : pseudo insultant, l'IA le remplace.
+psql "$DB" -v ON_ERROR_STOP=1 -qAt -o /dev/null -c "update profiles set pseudo = 'Gros_idiot' where id = (select user_id from comments where text = 'Quel idiot')" \
+  -c "begin; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true); select report_profile((select id from comments where text = 'Quel idiot')); select report_profile((select id from comments where text = 'Quel idiot')); commit;"
+psql "$DB" -tAc "select case when count(*) = 1 then 'OK  profil signalé une seule fois par lecteur' else 'ÉCHEC  signalement de profil' end from profile_reports"
 DATABASE_URL="$DB" MOCK_AI=1 npx tsx src/flash.ts --fixtures test/feeds >/dev/null
 psql "$DB" -tAc "select case when not exists (select 1 from reports where not resolved)
   and (select status from comments where text = 'À suivre de près') = 'visible' and (select status from comments where text = 'Quel idiot') = 'hidden'
-  and (select count(*) from audit_log where actor is null and detail like 'IA :%') = 2
-  then 'OK  signalements tranchés par l''IA (un gardé, un masqué), décisions au journal' else 'ÉCHEC  modération autonome' end"
-psql "$DB" -tAc "select case when (details->'moderation_ai') ? 'input' and jsonb_array_length(details->'moderation') = 2 then 'OK  jetons de la modération comptés à part' else 'ÉCHEC  jetons de la modération' end from engine_runs where kind = 'flash' order by started_at desc limit 1"
+  and (select count(*) from audit_log where actor is null and detail like 'IA :%') = 3
+  and not exists (select 1 from profile_reports) and not exists (select 1 from profiles where pseudo = 'Gros_idiot')
+  then 'OK  signalements tranchés par l''IA (un gardé, un masqué, un pseudo remplacé), décisions au journal' else 'ÉCHEC  modération autonome' end"
+psql "$DB" -tAc "select case when (details->'moderation_ai') ? 'input' and jsonb_array_length(details->'moderation') = 3 then 'OK  jetons de la modération comptés à part' else 'ÉCHEC  jetons de la modération' end from engine_runs where kind = 'flash' order by started_at desc limit 1"
 psql "$DB" -tAc "select case when count(*) filter (where action = 'Lecteur banni') = 1 and count(*) filter (where action = 'Réglage modifié' and detail = 'clé remplacée') >= 1 then 'OK  journal : bannissement et réglages tracés, clés jamais écrites' else 'ÉCHEC  journal' end from audit_log"
 
 echo "--- Installation automatique sur une base vide"
