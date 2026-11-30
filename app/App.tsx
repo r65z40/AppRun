@@ -79,8 +79,14 @@ function Main() {
   const [phase, setPhase] = useState<Phase>('splash');
   // La vraie édition se charge pendant l'écran de lancement du téléphone (4 s au plus, sinon contenu de démo).
   const [loaded, setLoaded] = useState(false);
-  // Écran de lancement (fond + logo) retiré dès que le premier écran est prêt, sans attente en plus.
-  useEffect(() => { if (phase !== 'splash') SplashScreen.hideAsync().catch(() => {}); }, [phase]);
+  // Écran de lancement (fond + logo) retiré dès que le premier écran est prêt : tout de suite pour la présentation,
+  // à l'affichage de la première photo pour le fil (Feed.tsx), 3 s au plus si la photo tarde.
+  useEffect(() => {
+    if (phase === 'onb') SplashScreen.hideAsync().catch(() => {});
+    if (phase !== 'feed') return;
+    const t = setTimeout(() => SplashScreen.hideAsync().catch(() => {}), 3000);
+    return () => clearTimeout(t);
+  }, [phase]);
   // Base branchée mais aucune édition publiée : on le dit, pour ne pas confondre la démo avec le vrai contenu.
   const demoNote = useRef(false);
   const [commentsMode, setCommentsMode] = useState<'comments' | 'emoji'>('comments');

@@ -19,6 +19,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { Image } from 'expo-image';
+import * as SplashScreen from 'expo-splash-screen';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { C, F, GRAD3, SPRING, SPRING_FLICK, alpha, mix } from './theme';
@@ -257,7 +258,7 @@ export function Feed(p: FeedApi & { W: number; H: number }) {
           {cols.slice(0, MAX_COLS).map((col, ci) => (
             <ColumnStack key={'bg' + col.id} y={ys[ci]} W={W} H={H} ci={ci}>
               {col.cards.map((c, k) => (
-                <Background key={c.id} card={c} k={k} ci={ci} W={W} H={H} colX={colX} y={ys[ci]} tiltX={p.tiltX} tiltY={p.tiltY} parallax={p.parallax} />
+                <Background key={c.id} card={c} k={k} ci={ci} W={W} H={H} colX={colX} y={ys[ci]} tiltX={p.tiltX} tiltY={p.tiltY} parallax={p.parallax} first={ci === p.ri && k === (p.idx[col.id] ?? 0)} />
               ))}
             </ColumnStack>
           ))}
@@ -285,11 +286,15 @@ function ColumnStack({ y, W, H, ci, children }: { y: SharedValue<number>; W: num
   );
 }
 
-function Background({ card, k, ci, W, H, colX, y, tiltX, tiltY, parallax }: {
-  card: Card; k: number; ci: number; W: number; H: number; colX: SharedValue<number>; y: SharedValue<number>; tiltX: SharedValue<number>; tiltY: SharedValue<number>; parallax: boolean;
+// L'écran de lancement (fond + logo) reste jusqu'à ce que la photo de la première carte soit affichée, au lieu d'un fond noir.
+const hideSplash = () => { SplashScreen.hideAsync().catch(() => {}); };
+
+function Background({ card, k, ci, W, H, colX, y, tiltX, tiltY, parallax, first }: {
+  card: Card; k: number; ci: number; W: number; H: number; colX: SharedValue<number>; y: SharedValue<number>; tiltX: SharedValue<number>; tiltY: SharedValue<number>; parallax: boolean; first: boolean;
 }) {
   const photo = isAd(card) ? (card.c.image_url ? { uri: card.c.image_url } : PHOTOS.livre) : isFlash(card) ? null : card.photo;
   const grad = isArticle(card) ? card.grad : isFlash(card) ? FLASH_GRAD : null;
+  useEffect(() => { if (first && !photo) hideSplash(); }, [first]);
   const a = useAnimatedStyle(() => {
     const ox = ci * W + colX.value;
     const o = k * H + y.value; // position de la carte à l'écran
@@ -309,7 +314,7 @@ function Background({ card, k, ci, W, H, colX, y, tiltX, tiltY, parallax }: {
     <Animated.View pointerEvents="none" aria-hidden style={[{ position: 'absolute', top: k * H, left: -EXT, width: W + 2 * EXT, height: H, overflow: 'hidden' }, fade]}>
       <Animated.View style={[{ position: 'absolute', left: -30, right: -30, top: -H * 0.25, bottom: -H * 0.25 }, a]}>
         {photo ? (
-          <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={8} />
+          <Image source={photo} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={8} onDisplay={first ? hideSplash : undefined} onError={first ? hideSplash : undefined} />
         ) : (
           <LinearGradient colors={[grad?.[2] ?? C.night2, grad?.[3] ?? C.night]} style={StyleSheet.absoluteFill} />
         )}
