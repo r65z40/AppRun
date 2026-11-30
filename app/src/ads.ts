@@ -2,6 +2,7 @@
 // comptage fiable des affichages et clics. Sans base branchée : une pub de démonstration.
 import { AppState } from 'react-native';
 import * as acc from './account';
+import { admobOn } from './admob';
 import type { Ad, AdCreative, Placement } from './types';
 
 const URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -17,6 +18,8 @@ const DEMO: AdCreative = {
  * Campagnes en cours. Le poids vient de la base : poids choisi × priorité × rythme (une campagne en retard sur
  * son objectif pèse plus, une campagne en avance moins, une campagne qui a fait sa part du jour disparaît).
  */
+const ADMOB: AdCreative = { id: 'admob', advertiser: 'Google', title: '', body: '', cta: '', url: '', image_url: null, rubrics: [], weight: 1, placements: [] };
+
 export let ADS: AdCreative[] = URL && KEY ? [] : [DEMO];
 
 // Pub déjà attribuée à chaque emplacement : la carte ne change pas sous les yeux du lecteur quand le fil se
@@ -45,7 +48,8 @@ export async function loadAds(): Promise<boolean> {
  */
 export function pickAds(n: number, place: Placement, column: string, active: string[], personalized: boolean): AdCreative[] {
   const pool = ADS.filter((a) => a.weight > 0 && a.placements.includes(place) && (!a.rubrics.length || (personalized && a.rubrics.some((r) => active.includes(r)))));
-  if (!pool.length) return [];
+  // Aucune campagne maison ici : Google AdMob prend la place s'il est réglé (il compte lui-même ses affichages).
+  if (!pool.length) return admobOn() ? Array.from({ length: n }, () => ({ ...ADMOB, placements: [place] })) : [];
   const out: AdCreative[] = [];
   for (let i = 0; i < n; i++) {
     const k = `${column}:${i}`;
@@ -117,7 +121,7 @@ function push(e: Ev) {
  * seule fois par emplacement et par ouverture de l'app ; un affichage compte son impression, un clic son affichage.
  */
 export function adHit(card: Ad, k: Kind = 'view') {
-  if (!URL || !KEY || card.c.id === 'demo') return;
+  if (!URL || !KEY || card.c.id === 'demo' || card.c.id === 'admob') return;
   if (k !== 'click' && AppState.currentState !== 'active') return;
   let id = shown.get(card.id);
   if (!id) { id = uuid(); shown.set(card.id, id); }
