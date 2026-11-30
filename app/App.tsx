@@ -10,11 +10,12 @@ import { C } from './src/theme';
 import { NOTIF, NUDGES, RULES } from './src/brand';
 import { notifWanted, onRecapTap, setNotif, syncNotif } from './src/notify';
 import { RUBRICS } from './src/content';
+import * as SplashScreen from 'expo-splash-screen';
 import { buildColumns, demoCard, rubricOf, seedComments } from './src/edition';
 import { adHit, loadAds } from './src/ads';
 import { Feed } from './src/Feed';
 import { SummarySheet, CommentsSheet } from './src/Sheets';
-import { Bravo, End, Onboarding, PastDays, Settings, Splash, Toast, Welcome, type OnbResult, type Prefs } from './src/Screens';
+import { Bravo, End, Onboarding, PastDays, Settings, Toast, Welcome, type OnbResult, type Prefs } from './src/Screens';
 import { initFeel, feel, prefs as feelPrefs } from './src/feel';
 import { syncWidget } from './src/headline';
 import { dayLabel, isoDay, shortDay } from './src/dates';
@@ -75,9 +76,10 @@ function Main() {
   const { width: W, height: H } = useFrame();
   const insets = useSafeAreaInsets();
   const [phase, setPhase] = useState<Phase>('splash');
-  // La vraie édition se charge pendant l'écran de lancement (4 s au plus, sinon contenu de démo).
+  // La vraie édition se charge pendant l'écran de lancement du téléphone (4 s au plus, sinon contenu de démo).
   const [loaded, setLoaded] = useState(false);
-  const [splashDone, setSplashDone] = useState(false);
+  // Écran de lancement (fond + logo) retiré dès que le premier écran est prêt, sans attente en plus.
+  useEffect(() => { if (phase !== 'splash') SplashScreen.hideAsync().catch(() => {}); }, [phase]);
   // Base branchée mais aucune édition publiée : on le dit, pour ne pas confondre la démo avec le vrai contenu.
   const demoNote = useRef(false);
   const [commentsMode, setCommentsMode] = useState<'comments' | 'emoji'>('comments');
@@ -89,7 +91,7 @@ function Main() {
   const [localPrefs, setLocalPrefs] = useState<Partial<Prefs> | null | undefined>(undefined);
   useEffect(() => { acc.getLocal(LOCAL_PREFS).then((v) => { try { setLocalPrefs(v ? JSON.parse(v) : null); } catch { setLocalPrefs(null); } }); }, []);
   useEffect(() => {
-    if (!loaded || !splashDone || phase !== 'splash' || localPrefs === undefined) return;
+    if (!loaded || phase !== 'splash' || localPrefs === undefined) return;
     const mine = acc.currentMe()?.prefs as Partial<Prefs> | undefined;
     const saved = mine?.active?.length ? { ...localPrefs, ...mine } : localPrefs ?? undefined;
     if (saved?.active?.length) {
@@ -101,7 +103,7 @@ function Main() {
         setPhase('feed');
       });
     } else setPhase('onb');
-  }, [loaded, splashDone, localPrefs]);
+  }, [loaded, localPrefs]);
   // L'édition se complète au fil de la journée : rechargée toutes les 10 minutes et au retour dans l'app.
   const [edVer, setEdVer] = useState(0);
   // Édition d'un jour passé choisie dans les réglages (null = la plus récente), gardée aux rechargements.
@@ -778,7 +780,6 @@ function Main() {
           onReady={account.then ? () => { const f = account.then!; setAccount(null); f(); } : undefined}
         />
       ) : null}
-      {phase === 'splash' ? <Splash onDone={() => setSplashDone(true)} /> : null}
 
       <ShareCardHost />
       <Toast msg={toast} top={insets.top + 96} />
