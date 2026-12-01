@@ -1,5 +1,5 @@
 -- Signaler un profil (le pseudo d'un lecteur), depuis sa fiche ouverte sous un de ses commentaires.
--- Même circuit que les commentaires : l'IA tranche au passage de la Dernière minute (AI_MODERATION),
+-- Même circuit que les commentaires : l'IA tranche au passage de la Dernière minute si elle est allumée (MODERATION),
 -- sinon l'équipe décide dans Modération > Profils. Pas de remise à zéro automatique au 3e signalement :
 -- un pseudo effacé ne se récupère pas, on laisse donc trancher l'IA ou l'équipe.
 create table if not exists public.profile_reports (
@@ -10,6 +10,7 @@ create table if not exists public.profile_reports (
   unique (profile_id, user_id)
 );
 alter table public.profile_reports enable row level security;
+grant select, delete on public.profile_reports to authenticated;
 drop policy if exists profile_reports_staff on public.profile_reports;
 create policy profile_reports_staff on public.profile_reports for all using (public.is_moderator()) with check (public.is_moderator());
 

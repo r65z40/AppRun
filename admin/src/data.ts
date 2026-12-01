@@ -45,6 +45,8 @@ export type Profile = { id: string; pseudo: string | null; email?: string | null
 export type Comment = { id: string; article_id: string; user_id: string; text: string; status: 'visible' | 'hidden'; created_at: string; article_title?: string; pseudo?: string | null };
 /** Profil signalé par n lecteurs (regroupé). */
 export type ProfileReport = { profile_id: string; pseudo: string | null; n: number; last: string };
+/** Note interne sur un membre, visible seulement par l'équipe. */
+export type MemberNote = { id: string; note: string; created_at: string; author: { pseudo: string | null } | null };
 export type Report = { id: string; comment_id: string; reason: string | null; resolved: boolean; created_at: string; comment?: Comment };
 export type Flash = { id: string; status: 'published' | 'hidden'; rubric_id: string | null; importance: number; title: string; sentence: string; sources: { source: string; url: string }[]; manual: boolean; model: string | null; published_at: string; created_at: string;
   /** Sujet triste ou choquant : aucune alerte « sujet suivi ». */
@@ -159,6 +161,11 @@ export interface Api {
   readerDetail(id: string): Promise<ReaderDetail>;
   exportReader(id: string): Promise<unknown>;
   resetPseudo(id: string): Promise<string>;
+  /** Avertissement écrit, montré au membre à sa prochaine ouverture de l'app (et noté au journal). */
+  warn(id: string, message: string): Promise<void>;
+  notes(id: string): Promise<MemberNote[]>;
+  addNote(id: string, note: string): Promise<void>;
+  deleteNote(noteId: string): Promise<void>;
   deleteUser(id: string): Promise<void>;
   audit(): Promise<AuditEntry[]>;
   /** Envoie une image et renvoie son adresse publique. */
@@ -337,6 +344,10 @@ function supabaseApi(sb: SupabaseClient): Api {
     readerDetail: async (id) => ok(await sb.rpc('admin_user_detail', { uid: id })) as ReaderDetail,
     exportReader: async (id) => ok(await sb.rpc('admin_user_export', { uid: id })),
     resetPseudo: async (id) => ok(await sb.rpc('reset_pseudo', { uid: id })) as string,
+    async warn(id, message) { ok(await sb.rpc('warn_user', { uid: id, msg: message })); },
+    notes: async (id) => ok(await sb.from('member_notes').select('id, note, created_at, author:profiles!member_notes_author_fkey(pseudo)').eq('user_id', id).order('created_at', { ascending: false })) as unknown as MemberNote[],
+    async addNote(id, note) { ok(await sb.from('member_notes').insert({ user_id: id, note: note.trim() })); },
+    async deleteNote(noteId) { ok(await sb.from('member_notes').delete().eq('id', noteId)); },
     async deleteUser(id) {
       ok(await sb.rpc('delete_user', { uid: id }));
     },

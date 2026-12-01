@@ -8,7 +8,7 @@ import { BadgesPage } from './Badges';
 import { ReferralPage } from './Referral';
 import { BrandPage } from './Brand';
 import { CostEstimate } from './Cost';
-import { api, AUDIENCES, LINK, type AppMessage, type Audience, ENGINE_URL, type AuditEntry, type Dashboard, type EngineStatus, type ModerationCost, type Reader, type ReaderDetail, type ReaderFilter, type TopArticle, type ReadingStats, FLASH_URL, SOURCES_URL, PHOTO_TAGS, RUBRICS, type RubricHint, type Article, type Comment, type Edition, type Fact, type EngineRun, type LaunchWhat, type Flash, type Setting, type Me, type Profile, type ProfileReport, type Report, type Role, type Source, type SpendDay, type Status } from './data';
+import { api, AUDIENCES, LINK, type AppMessage, type Audience, ENGINE_URL, type AuditEntry, type Dashboard, type EngineStatus, type ModerationCost, type Reader, type ReaderDetail, type ReaderFilter, type TopArticle, type ReadingStats, FLASH_URL, SOURCES_URL, PHOTO_TAGS, RUBRICS, type RubricHint, type Article, type Comment, type Edition, type Fact, type EngineRun, type LaunchWhat, type Flash, type Setting, type Me, type MemberNote, type Profile, type ProfileReport, type Report, type Role, type Source, type SpendDay, type Status } from './data';
 
 type Page = 'dashboard' | 'readers' | 'algo' | 'follow' | 'badges' | 'referral' | 'audit' | 'edition' | 'flash' | 'messages' | 'ai' | 'moderation' | 'ads' | 'premium' | 'team' | 'settings' | 'brand';
 // Menu : une page par ligne, avec son groupe. Un groupe sans page visible n'est pas affiché.
@@ -766,7 +766,7 @@ function SettingsPage({ say }: { say: (m: string) => void }) {
       </section>
       <section className="panel settings">
         <h2>Modération</h2>
-        {st.Pick({ k: 'MODERATION', label: 'Mode de modération', help: "Mots-clés : un commentaire ou un pseudo qui contient une insulte de la liste est refusé à l'envoi, sans coût. IA : toutes les 10 minutes, l'IA relit les commentaires signalés, masque ce qui enfreint les règles, garde le reste et laisse les cas douteux à l'équipe ; chaque décision est expliquée dans le Journal et son coût est au Tableau de bord.", def: 'both', options: [['both', 'Mots-clés et IA'], ['words', 'Mots-clés seulement (gratuit)'], ['ai', 'IA seulement']] })}
+        {st.Pick({ k: 'MODERATION', label: 'Mode de modération', help: "Mots-clés : un commentaire ou un pseudo qui contient une insulte de la liste est refusé à l'envoi, sans coût. IA : toutes les 10 minutes, l'IA relit les commentaires signalés, masque ce qui enfreint les règles, garde le reste et laisse les cas douteux à l'équipe ; chaque décision est expliquée dans le Journal et son coût est au Tableau de bord.", def: 'words', options: [['both', 'Mots-clés et IA'], ['words', 'Mots-clés seulement (gratuit)'], ['ai', 'IA seulement']] })}
         {st.Pick({ k: 'COMMENT_RATE', label: 'Commentaires par minute', help: 'Au-delà, le lecteur doit attendre un instant avant de commenter à nouveau (contre les rafales et les robots).', def: '5', options: st.nums([1, 2, 3, 5, 10, 20], ' par minute') })}
         {st.Pick({ k: 'REPORTS_TO_HIDE', label: 'Masquer automatiquement au', help: "Un commentaire signalé par ce nombre de lecteurs différents est masqué en attendant la décision (de l'IA ou de l'équipe).", def: '3', options: [['0', 'Jamais'], ...st.nums([2, 3, 4, 5, 10], 'e signalement')] })}
         {st.Text({ k: 'BANNED_WORDS', label: 'Mots interdits en plus', help: "Les insultes courantes sont déjà bloquées, même déguisées (c0nnard, connnnard). Ajoutez vos mots, séparés par des virgules : un commentaire ou un pseudo qui en contient un est refusé.", placeholder: 'mot1, mot2, une expression' })}
@@ -1342,6 +1342,8 @@ function RubricHintsPanel({ say }: { say: (m: string) => void }) {
 }
 
 /* ---------------- Modération ---------------- */
+/** Suspension : « jusqu'au … », ou commentaires coupés sans limite (infinity). */
+const muted = (iso: string) => (iso === 'infinity' ? 'Commentaires coupés' : `Suspendu jusqu'au ${until(iso)}`);
 const until = (iso: string) => new Date(iso).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 function ModerationPage({ say }: { say: (m: string) => void }) {
@@ -1363,6 +1365,10 @@ function ModerationPage({ say }: { say: (m: string) => void }) {
   const suspend = (c?: Author) => {
     const reason = c && prompt(`Suspendre ${c.pseudo ?? 'ce lecteur'} 7 jours ? Il lit toujours l'app mais ne commente plus.\nMotif (facultatif) :`, '');
     if (c && reason !== null) act(() => api.suspend(c.user_id, 7, reason), `${c.pseudo ?? 'Lecteur'} suspendu 7 jours`);
+  };
+  const warn = (c: Author) => {
+    const m = prompt(`Avertissement pour ${c.pseudo ?? 'ce lecteur'} : il le lira à sa prochaine ouverture de l'app.\nMessage :`, '');
+    if (m?.trim()) act(() => api.warn(c.user_id, m), 'Avertissement envoyé');
   };
   useEffect(() => {
     load();
@@ -1395,6 +1401,7 @@ function ModerationPage({ say }: { say: (m: string) => void }) {
               <div className="btns">
                 <button className="btn primary sm" onClick={async () => { await api.resolveReport(rs[0], true); load(); say('Commentaire masqué'); }}>Masquer</button>
                 <button className="btn sm" onClick={async () => { await api.resolveReport(rs[0], false); load(); say('Signalement classé'); }}>Laisser</button>
+                {c ? <button className="btn ghost sm" onClick={() => warn(c)}>Avertir</button> : null}
                 <button className="btn ghost sm" onClick={() => suspend(c)}>Suspendre 7 j</button>
                 <button className="btn ghost sm" onClick={() => ban(c)}>Bannir l'auteur</button>
               </div>
@@ -1412,6 +1419,7 @@ function ModerationPage({ say }: { say: (m: string) => void }) {
             <div className="btns">
               <button className="btn primary sm" onClick={() => act(() => api.resetPseudo(p.profile_id).then(() => api.closeProfileReports(p.profile_id)), 'Pseudo remplacé par un pseudo neutre')}>Remplacer le pseudo</button>
               <button className="btn sm" onClick={() => act(() => api.closeProfileReports(p.profile_id), 'Signalement classé')}>Laisser</button>
+              <button className="btn ghost sm" onClick={() => warn({ user_id: p.profile_id, pseudo: p.pseudo })}>Avertir</button>
               <button className="btn ghost sm" onClick={() => suspend({ user_id: p.profile_id, pseudo: p.pseudo })}>Suspendre 7 j</button>
               <button className="btn ghost sm" onClick={() => ban({ user_id: p.profile_id, pseudo: p.pseudo })}>Bannir</button>
             </div>
@@ -1428,7 +1436,7 @@ function ModerationPage({ say }: { say: (m: string) => void }) {
           {banned.length ? banned.map((p) => (
             <article key={p.id} className="card">
               <div className="body">
-                <div className="line">{p.banned ? <span className="pill rejected">Banni</span> : <span className="pill ready">Suspendu jusqu'au {until(p.suspended_until!)}</span>}</div>
+                <div className="line">{p.banned ? <span className="pill rejected">Banni</span> : <span className="pill ready">{muted(p.suspended_until!)}</span>}</div>
                 <h3>{p.pseudo ?? 'Lecteur sans pseudo'}</h3><p className="muted small">{p.ban_reason ? `Motif : ${p.ban_reason} · ` : ''}compte créé {ago(p.created_at)}</p>
               </div>
               <div className="btns">{p.banned
@@ -1446,6 +1454,7 @@ function ModerationPage({ say }: { say: (m: string) => void }) {
             </div>
             <div className="btns">
               <button className="btn sm" onClick={async () => { await api.setComment(c.id, c.status === 'hidden' ? 'visible' : 'hidden'); load(); say(c.status === 'hidden' ? 'Commentaire rétabli' : 'Commentaire masqué'); }}>{c.status === 'hidden' ? 'Rétablir' : 'Masquer'}</button>
+              <button className="btn ghost sm" onClick={() => warn(c)}>Avertir</button>
               <button className="btn ghost sm" onClick={() => suspend(c)}>Suspendre 7 j</button>
               <button className="btn ghost sm" onClick={() => ban(c)}>Bannir l'auteur</button>
             </div>
@@ -1523,14 +1532,18 @@ function ReaderSheet({ p, act }: { p: Reader; act: (f: () => Promise<unknown>, m
   };
   return (
     <div className="body">
-      {p.banned || suspended ? <p className="warn small">{p.banned ? 'Banni' : `Suspendu jusqu'au ${until(p.suspended_until!)}`}{p.ban_reason ? ` · motif : ${p.ban_reason}` : ''}</p> : null}
+      {p.banned || suspended ? <p className="warn small">{p.banned ? 'Banni' : muted(p.suspended_until!)}{p.ban_reason ? ` · motif : ${p.ban_reason}` : ''}</p> : null}
       {d ? <p className="muted small">{d.days_30} jour{d.days_30 > 1 ? 's' : ''} d'ouverture sur 30 · {d.likes} like{d.likes > 1 ? 's' : ''} donnés · {d.reports_made} signalement{d.reports_made > 1 ? 's' : ''} faits · bloqué par {d.blocked_by} lecteur{d.blocked_by > 1 ? 's' : ''}</p> : <p className="muted small">Chargement…</p>}
       <ReaderTaste uid={p.id} />
       <ReaderSubscription id={p.id} />
       <div className="btns">
         {p.role === 'reader' && !p.banned ? <>
-          {suspended ? <button className="btn sm" onClick={() => run(() => api.suspend(p.id, 0), 'Suspension levée')}>Lever la suspension</button>
-            : [1, 7, 30].map((n) => <button key={n} className="btn sm" onClick={() => { const r = ask(`Suspendre ${p.pseudo ?? 'ce lecteur'} ${n} jour${n > 1 ? 's' : ''} ?`); if (r !== null) run(() => api.suspend(p.id, n, r), `Suspendu ${n} j`); }}>Suspendre {n} j</button>)}
+          {suspended ? <button className="btn sm" onClick={() => run(() => api.suspend(p.id, 0), 'Suspension levée')}>{p.suspended_until === 'infinity' ? 'Rétablir les commentaires' : 'Lever la suspension'}</button>
+            : <>
+              {[1, 7, 30].map((n) => <button key={n} className="btn sm" onClick={() => { const r = ask(`Suspendre ${p.pseudo ?? 'ce lecteur'} ${n} jour${n > 1 ? 's' : ''} ?`); if (r !== null) run(() => api.suspend(p.id, n, r), `Suspendu ${n} j`); }}>Suspendre {n} j</button>)}
+              <button className="btn sm" onClick={() => { const r = ask(`Couper les commentaires de ${p.pseudo ?? 'ce lecteur'} jusqu'à nouvel ordre ? Il lit toujours l'app.`); if (r !== null) run(() => api.suspend(p.id, -1, r), 'Commentaires coupés'); }}>Couper les commentaires</button>
+            </>}
+          <button className="btn sm" onClick={() => { const m = prompt(`Avertissement pour ${p.pseudo ?? 'ce lecteur'} : il le lira à sa prochaine ouverture de l'app.\nMessage :`, ''); if (m?.trim()) run(() => api.warn(p.id, m), 'Avertissement envoyé'); }}>Avertir</button>
           <button className="btn sm" onClick={() => { const r = ask(`Bannir ${p.pseudo ?? 'ce lecteur'} ? Ses commentaires disparaissent.`); if (r !== null) run(() => api.setBanned(p.id, true, r), 'Lecteur banni'); }}>Bannir</button>
         </> : null}
         {p.banned ? <button className="btn sm" onClick={() => run(() => api.setBanned(p.id, false), 'Bannissement levé')}>Débannir</button> : null}
@@ -1538,6 +1551,7 @@ function ReaderSheet({ p, act }: { p: Reader; act: (f: () => Promise<unknown>, m
         <button className="btn ghost sm" onClick={() => run(download, 'Données exportées')}>Exporter ses données</button>
         {p.role !== 'admin' ? <button className="btn ghost sm" onClick={() => confirm(`Supprimer définitivement le compte ${p.pseudo ?? p.email} et tout ce qu'il a écrit ?`) && act(() => api.deleteUser(p.id), 'Compte supprimé')}>Supprimer</button> : null}
       </div>
+      <MemberNotes id={p.id} />
       {d?.history.length ? <><h4>Historique</h4>{d.history.map((h, i) => <p key={i} className="muted small">{until(h.at)} · {h.action}{h.detail ? ` (${h.detail})` : ''}</p>)}</> : null}
       {d?.comments.length ? <><h4>Commentaires</h4>{d.comments.map((c) => (
         <p key={c.id} className="small">
@@ -1547,6 +1561,29 @@ function ReaderSheet({ p, act }: { p: Reader; act: (f: () => Promise<unknown>, m
         </p>
       ))}</> : null}
     </div>
+  );
+}
+
+/** Notes internes sur un membre : l'équipe seule les voit. */
+function MemberNotes({ id }: { id: string }) {
+  const [list, setList] = useState<MemberNote[]>([]);
+  const [txt, setTxt] = useState('');
+  const load = useCallback(() => api.notes(id).then(setList).catch(() => setList([])), [id]);
+  useEffect(() => { load(); }, [load]);
+  const add = async () => { if (!txt.trim()) return; await api.addNote(id, txt); setTxt(''); load(); };
+  return (
+    <>
+      <h4>Notes de l'équipe</h4>
+      <p className="muted small">Visibles seulement dans le back office, jamais par le membre.</p>
+      {list.map((n) => (
+        <p key={n.id} className="small">{n.note} <span className="muted">· {n.author?.pseudo ?? 'équipe'}, {ago(n.created_at)}</span>{' '}
+          <button className="btn ghost sm" onClick={() => confirm('Supprimer cette note ?') && api.deleteNote(n.id).then(load)}>Supprimer</button></p>
+      ))}
+      <div className="btns">
+        <textarea value={txt} onChange={(e) => setTxt(e.target.value)} maxLength={1000} rows={2} placeholder="Ajouter une note…" aria-label="Nouvelle note" style={{ flex: 1 }} />
+        <button className="btn sm" disabled={!txt.trim()} onClick={add}>Ajouter</button>
+      </div>
+    </>
   );
 }
 

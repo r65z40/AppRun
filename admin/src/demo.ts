@@ -1,5 +1,5 @@
 // Données fictives : le back office fonctionne sans Supabase pour qu'on puisse l'essayer.
-import { RUBRICS, type Api, type AppMessage, type Article, type AuditEntry, type Dashboard, type EngineStatus, type Comment, type EngineRun, type Setting, type Edition, type Flash, type Profile, type ProfileReport, type Report, type RubricHint, type Source } from './data';
+import { RUBRICS, type Api, type AppMessage, type Article, type AuditEntry, type Dashboard, type EngineStatus, type Comment, type EngineRun, type Setting, type Edition, type Flash, type MemberNote, type Profile, type ProfileReport, type Report, type RubricHint, type Source } from './data';
 
 const today = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris' }).format(new Date());
 const yday = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris' }).format(new Date(Date.now() - 86400e3));
@@ -51,6 +51,7 @@ let comments: Comment[] = [
   ['Encore une grève, ils exagèrent vraiment tous ces…', 'anonyme42', 'a1', 'visible'], ['Lu dans le métro en 30 secondes, parfait.', 'Inès', 'a4', 'visible'],
 ].map(([text, pseudo, article_id, status], i) => ({ id: `c${i}`, article_id: article_id!, user_id: `u${i}`, text: text!, status: status as Comment['status'], created_at: iso(i + 1), pseudo, article_title: articles.find((a) => a.id === article_id)?.title }));
 let reports: Report[] = [{ id: 'r1', comment_id: 'c2', reason: 'Propos agressifs', resolved: false, created_at: iso(1) }];
+const notes: Record<string, MemberNote[]> = {};
 let profileReports: ProfileReport[] = [{ profile_id: 'u2', pseudo: 'anonyme42', n: 2, last: iso(2) }];
 let team: Profile[] = [
   { id: 'u-admin', pseudo: 'fen', email: 'admin@exemple.fr', role: 'admin', premium: true, created_at: iso(200) },
@@ -225,6 +226,10 @@ export function demoApi(): Api {
       history: audit.filter((e) => e.target === readers.find((p) => p.id === id)?.pseudo).map((e) => ({ at: e.at, action: e.action, detail: e.detail })),
     }),
     exportReader: (id) => wait({ exporte_le: new Date().toISOString(), compte: readers.find((p) => p.id === id) ?? { id }, commentaires: comments.filter((c) => c.user_id === id).map((c) => ({ texte: c.text, le: c.created_at })) }),
+    async warn() {},
+    notes: (id) => wait(notes[id] ?? []),
+    async addNote(id, note) { notes[id] = [{ id: `n${Date.now()}`, note: note.trim(), created_at: new Date().toISOString(), author: { pseudo: 'fen' } }, ...(notes[id] ?? [])]; },
+    async deleteNote(noteId) { for (const k in notes) notes[k] = notes[k].filter((n) => n.id !== noteId); },
     async resetPseudo(id) { const p = 'lecteur' + Math.random().toString(16).slice(2, 8); const r = readers.find((x) => x.id === id); if (r) r.pseudo = p; return p; },
     async deleteUser(id) { comments = comments.filter((c) => c.user_id !== id); readers.splice(0, readers.length, ...readers.filter((p) => p.id !== id)); audit.unshift({ at: new Date().toISOString(), who: 'fen', action: 'Compte supprimé', target: id, detail: null }); },
     audit: () => wait(audit),
