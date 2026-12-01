@@ -181,6 +181,10 @@ function Main() {
   }, [p.active, p.quota, premium, p.taste, p.adsPersonalized, flashVer, edVer, picks, pastDay, edSeen]);
   const [ri, setRi] = useState(0);
   const [idx, setIdx] = useState<Record<string, number>>({});
+  // Fil rebâti sous nos pieds (nouvelle édition au retour dans l'app, rubrique vidée) : si la carte affichée
+  // n'existe plus, on repart du haut du fil au lieu de viser une rubrique absente (l'app plantait au geste suivant).
+  const lost = !cols[ri] || (idx[cols[ri].id] ?? 0) >= cols[ri].cards.length;
+  if (lost && (ri !== 0 || Object.keys(idx).length)) { setRi(0); setIdx({}); }
   const [seen, setSeen] = useState<Set<string>>(() => new Set());
   // Infos lues aujourd'hui, gardées sur le téléphone : le quota ne repart pas à zéro quand on rouvre l'app.
   const restoreSeen = (quota: number) => {
