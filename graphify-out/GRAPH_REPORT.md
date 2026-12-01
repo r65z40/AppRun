@@ -1,7 +1,7 @@
 # Graph Report - AppRun  (2026-12-01)
 
 ## Corpus Check
-- 141 files · ~160,828 words
+- 141 files · ~160,992 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 13 file(s) not represented in the graph (top: (none) 4, .xml 4, .example 3)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `6b97e445`
+- Built from commit: `ff022ab0`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -310,7 +310,7 @@ Nodes (32): public.admin_settings(), public.app_settings, public.handle_new_user
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `Api` connect `Api` to `src/App.tsx`, `data.ts`, `admin/src/Premium.tsx`, `Ads.tsx`, `Brand.tsx`, `Algo.tsx`, `admin/src/Badges.tsx`, `Referral.tsx`, `Account.tsx`?**
-  _High betweenness centrality (0.047) - this node is a cross-community bridge._
+  _High betweenness centrality (0.046) - this node is a cross-community bridge._
 - **Should `public.articles` be split into smaller, more focused modules?**
   _Cohesion score 0.08883693746347165 - nodes in this community are weakly interconnected._
 - **Why does `auth.users` connect `auth.users` to `public.articles`, `public.engine_status`, `0024_sujets_suivis.sql`, `public.ad_campaigns`, `public.reader_card`, `public.app_settings`, `anon`, `0002_roles.sql`, `public.profiles`?**
