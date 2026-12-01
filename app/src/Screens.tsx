@@ -423,7 +423,7 @@ export function Bravo({ n, realMs, canMore, moreCount, onMore, onTomorrow, visit
   const insets = useSafeAreaInsets();
   const [how, setHow] = useState(false);
   const real = Math.max(realMs, n * 25000);
-  const classic = n * 4; // 4 minutes par article classique
+  const classic = n * 3; // 3 minutes par article classique : ~600 mots à ~200 mots/min
   const saved = Math.max(0, classic - real / 60000);
   const pct = Math.round((saved / classic) * 100);
   const wave = useSharedValue(0.2);
@@ -466,7 +466,7 @@ export function Bravo({ n, realMs, canMore, moreCount, onMore, onTomorrow, visit
         </Stag>
         <Stag d={260}>
           <Pressable accessibilityRole="button" onPress={() => setHow(!how)}><Text style={styles.how}>Comment on calcule ?</Text></Pressable>
-          {how ? <Text style={[styles.p, { fontSize: 13, marginTop: 10 }]}>Temps réel : la somme du temps passé sur chaque carte et chaque résumé. Temps classique : 4 minutes par article de presse moyen. Temps gagné : la différence entre les deux.</Text> : null}
+          {how ? <Text style={[styles.p, { fontSize: 13, marginTop: 10 }]}>Temps réel : la somme du temps passé sur chaque carte et chaque résumé. Temps classique : 3 minutes par article de presse moyen (environ 600 mots, lus à 200 mots par minute). Temps gagné : la différence entre les deux.</Text> : null}
         </Stag>
         <Stag d={300}>
           <View style={{ gap: 10 }}>
