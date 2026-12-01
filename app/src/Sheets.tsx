@@ -200,11 +200,11 @@ function Angles({ a }: { a: Article }) {
   );
 }
 
-export function CommentsSheet({ a, open, onClose, H, comments, total, loading, onSend, onVote, onFlag, onDelete, onBlock, loadCard }: {
+export function CommentsSheet({ a, open, onClose, H, comments, total, loading, onSend, onVote, onFlag, onFlagProfile, onDelete, onBlock, loadCard }: {
   a: Article | null; open: boolean; onClose: () => void; H: number; comments: Comment[]; total: number; loading?: boolean;
   /** Envoie le commentaire ; renvoie son id (pour l'animer) ou null si l'envoi n'a pas eu lieu. */
-  onSend: (text: string) => Promise<string | null>;
-  onVote: (c: Comment, v: -1 | 0 | 1) => void; onFlag: (c: Comment) => void; onDelete: (c: Comment) => void; onBlock: (c: Comment) => void;
+  onSend: (text: string, parent?: string) => Promise<string | null>;
+  onVote: (c: Comment, v: -1 | 0 | 1) => void; onFlag: (c: Comment) => void; onFlagProfile: (c: Comment) => void; onDelete: (c: Comment) => void; onBlock: (c: Comment) => void;
   /** Fiche de l'auteur, en touchant son pseudo. */
   loadCard: (c: Comment) => Promise<ReaderCard | null>;
 }) {
@@ -213,14 +213,17 @@ export function CommentsSheet({ a, open, onClose, H, comments, total, loading, o
   const [txt, setTxt] = useState('');
   const [sending, setSending] = useState(false);
   const [fresh, setFresh] = useState<string | null>(null);
-  const [card, setCard] = useState<{ who: string; data: ReaderCard | null | undefined } | null>(null);
+  const [replyTo, setReplyTo] = useState<Comment | null>(null);
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const reply = (c: Comment) => { feel('select'); setReplyTo(c); input.current?.focus(); };
+  const [card, setCard] = useState<{ c: Comment; who: string; data: ReaderCard | null | undefined } | null>(null);
   const openCard = (c: Comment) => {
     feel('select');
-    setCard({ who: c.who, data: undefined });
+    setCard({ c, who: c.who, data: undefined });
     loadCard(c).then((data) => setCard((x) => (x && x.who === c.who ? { ...x, data } : x)));
   };
-  useEffect(() => { if (!open) setCard(null); }, [open]);
-  const list = [...comments].sort((x, y) =>
+  useEffect(() => { if (!open) { setCard(null); setReplyTo(null); } }, [open]);
+  const list = comments.filter((c) => !c.parent).sort((x, y) =>
     sort === 'pert' ? y.likes - y.dislikes + y.mine - (x.likes - x.dislikes + x.mine) || x.order - y.order : x.order - y.order,
   );
   const vote = (c: Comment, v: 1 | -1) => {
@@ -231,9 +234,10 @@ export function CommentsSheet({ a, open, onClose, H, comments, total, loading, o
     const v = txt.trim();
     if (!v || sending) return;
     setSending(true);
-    const id = await onSend(v).finally(() => setSending(false));
+    const id = await onSend(v, replyTo ? replyTo.parent ?? replyTo.id : undefined).finally(() => setSending(false));
     if (!id) return;
-    setSort('rec');
+    if (!replyTo) setSort('rec');
+    setReplyTo(null);
     setFresh(id);
     setTxt('');
     feel('success', 'ding');
@@ -256,18 +260,31 @@ export function CommentsSheet({ a, open, onClose, H, comments, total, loading, o
           {loading && !comments.length ? <Text style={[styles.voteTxt, { textAlign: 'center', paddingVertical: 30 }]}>Chargement…</Text> : null}
           {!loading && !comments.length ? <Text style={[styles.voteTxt, { textAlign: 'center', paddingVertical: 30, fontSize: 14 }]}>Aucun commentaire pour l’instant. Donnez le premier avis.</Text> : null}
           {list.map((c) => (
-            <CommentRow key={c.id} c={c} fresh={c.id === fresh} onWho={() => openCard(c)} onVote={(v) => vote(c, v)} onFlag={() => (c.own ? onDelete(c) : onFlag(c))} onBlock={() => onBlock(c)} />
+            <React.Fragment key={c.id}>
+              <CommentRow c={c} fresh={c.id === fresh} onWho={() => openCard(c)} onVote={(v) => vote(c, v)} onFlag={() => (c.own ? onDelete(c) : onFlag(c))} onBlock={() => onBlock(c)} onReply={() => reply(c)} />
+              {/* Réponses sous leur commentaire, de la plus ancienne à la plus récente. */}
+              {comments.filter((r) => r.parent === c.id).sort((x, y) => y.order - x.order).map((r) => (
+                <CommentRow key={r.id} c={r} reply fresh={r.id === fresh} onWho={() => openCard(r)} onVote={(v) => vote(r, v)} onFlag={() => (r.own ? onDelete(r) : onFlag(r))} onBlock={() => onBlock(r)} onReply={() => reply(r)} />
+              ))}
+            </React.Fragment>
           ))}
         </ScrollView>
         <View style={[styles.compose, { paddingBottom: Math.max(16, insets.bottom + 4) }]}>
           {/* Fond de la barre, prolongé jusqu'en bas derrière le clavier. Placé en premier : il reste sous le champ et le bouton. */}
           <View pointerEvents="none" style={styles.composeUnder} />
           <View style={{ flex: 1, justifyContent: 'center' }}>
+            {replyTo ? (
+              <Pressable onPress={() => setReplyTo(null)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Annuler la réponse à ${replyTo.who}`} style={styles.replyTo}>
+                <Text style={styles.voteTxt} numberOfLines={1}>Réponse à {replyTo.who}</Text>
+                <Icon name="close" size={12} color={C.text2} />
+              </Pressable>
+            ) : null}
             <TextInput
+              ref={input}
               value={txt}
               onChangeText={setTxt}
               maxLength={70}
-              placeholder="Votre avis en 70 caractères"
+              placeholder={replyTo ? 'Votre réponse en 70 caractères' : 'Votre avis en 70 caractères'}
               placeholderTextColor={C.text3}
               style={styles.input}
               returnKeyType="send"
@@ -283,19 +300,19 @@ export function CommentsSheet({ a, open, onClose, H, comments, total, loading, o
           </Press>
         </View>
       </KeyboardAvoidingView>
-      {card ? <ReaderCardView who={card.who} card={card.data} onClose={() => setCard(null)} /> : null}
+      {card ? <ReaderCardView who={card.who} card={card.data} onClose={() => setCard(null)} onReport={card.c.own ? undefined : () => { onFlagProfile(card.c); setCard(null); }} /> : null}
     </Sheet>
   );
 }
 
-function CommentRow({ c, fresh, onWho, onVote, onFlag, onBlock }: { c: Comment; fresh: boolean; onWho: () => void; onVote: (v: 1 | -1) => void; onFlag: () => void; onBlock: () => void }) {
+function CommentRow({ c, reply, fresh, onWho, onVote, onFlag, onBlock, onReply }: { c: Comment; reply?: boolean; fresh: boolean; onWho: () => void; onVote: (v: 1 | -1) => void; onFlag: () => void; onBlock: () => void; onReply: () => void }) {
   const t = useSharedValue(fresh ? 60 : 0);
   useEffect(() => {
     if (fresh) t.value = withSpring(0, { duration: 500, dampingRatio: 0.8 });
   }, [fresh]);
   const a = useAnimatedStyle(() => ({ transform: [{ translateY: t.value }], opacity: interpolate(t.value, [0, 60], [1, 0]) }));
   return (
-    <Animated.View style={[styles.cmt, a]}>
+    <Animated.View style={[styles.cmt, reply && styles.reply, a]}>
       <View style={styles.cmtTop}>
         <Pressable onPress={onWho} hitSlop={8} style={styles.cmtWho} accessibilityRole="button" accessibilityHint="Affiche les reconnaissances de ce lecteur">
           <View style={[styles.av, { backgroundColor: c.color }]}><Text style={styles.avTxt}>{c.who[0].toUpperCase()}</Text></View>
@@ -314,6 +331,9 @@ function CommentRow({ c, fresh, onWho, onVote, onFlag, onBlock }: { c: Comment; 
         <Pressable accessibilityRole="button" onPress={() => onVote(-1)} style={styles.vote} hitSlop={8} accessibilityLabel="Je n'aime pas ce commentaire">
           <Icon name="down" size={15} color={c.mine === -1 ? C.coral : C.text2} fill={c.mine === -1 ? C.coral : 'none'} />
           <Text style={styles.voteTxt}>{c.dislikes + (c.mine === -1 ? 1 : 0)}</Text>
+        </Pressable>
+        <Pressable accessibilityRole="button" onPress={onReply} style={styles.vote} hitSlop={8} accessibilityLabel={`Répondre à ${c.who}`}>
+          <Text style={styles.voteTxt}>Répondre</Text>
         </Pressable>
         {c.own ? null : (
           <Pressable accessibilityRole="button" onPress={onBlock} style={[styles.vote, { marginLeft: 'auto' }]} hitSlop={8} accessibilityLabel={`Ne plus voir les commentaires de ${c.who}`}>
@@ -358,6 +378,8 @@ const styles = StyleSheet.create({
   sortOn: { backgroundColor: C.surface2 },
   sortTxt: { color: C.text2, fontFamily: F.semi, fontSize: 12 },
   cmt: { paddingVertical: 14, borderBottomWidth: 1, borderColor: C.line, gap: 6 },
+  reply: { marginLeft: 34 },
+  replyTo: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6, alignSelf: 'flex-start' },
   cmtTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   cmtWho: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
   av: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },

@@ -86,8 +86,8 @@ export const RULES = {
   /** Rechargement de l'édition et de la Dernière minute, en minutes. */
   edition_refresh_min: 10,
   live_refresh_min: 3,
-  /** Éditions passées lisibles en gratuit (2 = hier et avant-hier) ; Premium : toutes les dates. */
-  past_days_free: 2,
+  /** Éditions passées lisibles en gratuit (1 = hier) ; Premium : toutes les dates. */
+  past_days_free: 1,
   /** Ligne « Pourquoi c'est important » dans la lecture plein écran (0 = masquée). */
   show_matters: 1,
   /** Nombre d'infos dans TITRES (8 à 12). */

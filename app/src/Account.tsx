@@ -147,7 +147,7 @@ export function Account({ W, reason, start, onClose, onReady, onToast }: {
             <>
               <Text style={styles.p}>C’est le nom affiché à côté de vos commentaires. Votre adresse reste privée.</Text>
               <Field label="Pseudo" value={pseudo} onChange={setPs} onSubmit={submit} max={24} />
-              <Text style={[styles.p, { fontSize: 13, color: C.text3 }]}>2 à 24 caractères : lettres, chiffres, point, tiret.</Text>
+              <Text style={[styles.p, { fontSize: 13, color: C.text3 }]}>2 à 24 caractères : lettres, chiffres, point, tiret.{me?.pseudo ? ' Modifiable une fois toutes les 6 semaines.' : ''}</Text>
               {err ? <Text style={styles.err}>{err}</Text> : null}
               <GradButton label="Valider" onPress={submit} disabled={!can || busy} />
             </>

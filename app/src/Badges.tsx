@@ -52,7 +52,7 @@ export function SavedTime({ reads, minutes }: { reads: number; minutes: number }
 }
 
 /** Fiche d'un lecteur, par-dessus les commentaires. card undefined : chargement. */
-export function ReaderCardView({ who, card, onClose }: { who: string; card: ReaderCard | null | undefined; onClose: () => void }) {
+export function ReaderCardView({ who, card, onClose, onReport }: { who: string; card: ReaderCard | null | undefined; onClose: () => void; onReport?: () => void }) {
   return (
     <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={s.back}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Fermer la fiche" />
@@ -71,6 +71,11 @@ export function ReaderCardView({ who, card, onClose }: { who: string; card: Read
               {card.since ? <Text style={[s.desc, { marginTop: 4 }]}>Lecteur depuis {new Date(card.since).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}</Text> : null}
             </>
           )}
+        {onReport ? (
+          <Pressable accessibilityRole="button" onPress={onReport} hitSlop={8} style={{ marginTop: 14 }}>
+            <Text style={s.close}>Signaler ce profil</Text>
+          </Pressable>
+        ) : null}
       </View>
     </Animated.View>
   );

@@ -8,11 +8,11 @@ DB=${TEST_DB:-postgresql://postgres@/titre_test?host=/var/tmp&port=54329}
 ADMIN=${DB/titre_test/postgres}
 psql "$ADMIN" -qc "drop database if exists titre_test" -c "create database titre_test"
 psql "$DB" -v ON_ERROR_STOP=1 -q -f test/supabase-stub.sql -f supabase/setup.sql
-# 0042 coupe Dernière minute et les mises à jour horaires (choix de fen, 01/12) ; les tests les rallument pour les vérifier.
-psql "$DB" -tAc "select case when count(*) = 2 then 'OK  Dernière minute et mises à jour horaires coupées par défaut' else 'ÉCHEC  0042 n''a pas coupé Dernière minute' end from app_settings where key in ('FLASH_ENABLED', 'LIVE_UPDATES') and value = '0'"
+DATABASE_URL="$DB" MOCK_AI=1 AUTO_PUBLISH=0 npx tsx src/run.ts --fixtures test/feeds
+# Après ce premier passage (qui installe aussi les migrations) : 0045 coupe Dernière minute et les mises à jour horaires (choix de fen, 01/12) ; les tests les rallument pour les vérifier.
+psql "$DB" -tAc "select case when count(*) = 2 then 'OK  Dernière minute et mises à jour horaires coupées par défaut' else 'ÉCHEC  0045 n''a pas coupé Dernière minute' end from app_settings where key in ('FLASH_ENABLED', 'LIVE_UPDATES') and value = '0'"
 psql "$DB" -tAc "select case when not (app_config()->>'flash')::boolean then 'OK  l''app masque l''onglet Dernière minute' else 'ÉCHEC  onglet Dernière minute' end"
 psql "$DB" -qc "delete from app_settings where key in ('FLASH_ENABLED', 'LIVE_UPDATES')"
-DATABASE_URL="$DB" MOCK_AI=1 AUTO_PUBLISH=0 npx tsx src/run.ts --fixtures test/feeds
 DATABASE_URL="$DB" MOCK_AI=1 npx tsx src/flash.ts --fixtures test/feeds
 DATABASE_URL="$DB" MOCK_AI=1 npx tsx src/flash.ts --fixtures test/feeds
 echo "--- Vérifications"
@@ -20,16 +20,47 @@ psql "$DB" -v ON_ERROR_STOP=1 -q -f test/checks.sql
 echo "--- Premium et abonnements"
 psql "$DB" -v ON_ERROR_STOP=1 -q -f test/premium.sql | grep -E "^(OK|ÉCHEC|f$)" | sed "s/^f$/ÉCHEC  vérification intermédiaire de test\/premium.sql/"
 
-echo "--- Modération autonome : l'IA tranche les signalements restants"
+echo "--- Modération à la main par défaut, IA si on la rallume"
+DATABASE_URL="$DB" MOCK_AI=1 npx tsx src/flash.ts --fixtures test/feeds | grep -q "Modération :" && echo "ÉCHEC  IA de modération encore active" || echo "OK  pas d'IA de modération par défaut"
+psql "$DB" -qc "insert into app_settings (key, value) values ('MODERATION', 'both') on conflict (key) do update set value = 'both'"
 psql "$DB" -qc "insert into reports (comment_id, user_id) select id, '00000000-0000-0000-0000-000000000001' from comments where text = 'c1'" \
   -c "update comments set text = 'Quel idiot' where text = 'c1'"
+# Profil signalé depuis sa fiche (via un de ses commentaires) : pseudo insultant, l'IA le remplace.
+psql "$DB" -v ON_ERROR_STOP=1 -qAt -o /dev/null -c "update profiles set pseudo = 'Gros_idiot' where id = (select user_id from comments where text = 'Quel idiot')" \
+  -c "begin; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', true); select report_profile((select id from comments where text = 'Quel idiot')); select report_profile((select id from comments where text = 'Quel idiot')); commit;"
+psql "$DB" -tAc "select case when count(*) = 1 then 'OK  profil signalé une seule fois par lecteur' else 'ÉCHEC  signalement de profil' end from profile_reports"
 DATABASE_URL="$DB" MOCK_AI=1 npx tsx src/flash.ts --fixtures test/feeds >/dev/null
 psql "$DB" -tAc "select case when not exists (select 1 from reports where not resolved)
   and (select status from comments where text = 'À suivre de près') = 'visible' and (select status from comments where text = 'Quel idiot') = 'hidden'
-  and (select count(*) from audit_log where actor is null and detail like 'IA :%') = 2
-  then 'OK  signalements tranchés par l''IA (un gardé, un masqué), décisions au journal' else 'ÉCHEC  modération autonome' end"
-psql "$DB" -tAc "select case when (details->'moderation_ai') ? 'input' and jsonb_array_length(details->'moderation') = 2 then 'OK  jetons de la modération comptés à part' else 'ÉCHEC  jetons de la modération' end from engine_runs where kind = 'flash' order by started_at desc limit 1"
+  and (select count(*) from audit_log where actor is null and detail like 'IA :%') = 3
+  and not exists (select 1 from profile_reports) and not exists (select 1 from profiles where pseudo = 'Gros_idiot')
+  then 'OK  signalements tranchés par l''IA (un gardé, un masqué, un pseudo remplacé), décisions au journal' else 'ÉCHEC  modération autonome' end"
+psql "$DB" -tAc "select case when (details->'moderation_ai') ? 'input' and jsonb_array_length(details->'moderation') = 3 then 'OK  jetons de la modération comptés à part' else 'ÉCHEC  jetons de la modération' end from engine_runs where kind = 'flash' order by started_at desc limit 1"
 psql "$DB" -tAc "select case when count(*) filter (where action = 'Lecteur banni') = 1 and count(*) filter (where action = 'Réglage modifié' and detail = 'clé remplacée') >= 1 then 'OK  journal : bannissement et réglages tracés, clés jamais écrites' else 'ÉCHEC  journal' end from audit_log"
+
+echo "--- Avertissements, commentaires coupés, notes de l'équipe"
+psql "$DB" -v ON_ERROR_STOP=1 -qAt -o /dev/null -c "begin; select set_config('request.jwt.claim.sub', (select id::text from profiles where role = 'admin' limit 1), true);
+  select warn_user('00000000-0000-0000-0000-000000000004', 'Restez courtois, merci.');
+  select suspend_user('00000000-0000-0000-0000-000000000004', -1, 'propos répétés');
+  insert into member_notes (user_id, note) values ('00000000-0000-0000-0000-000000000004', 'Déjà averti le 01/12'); commit;"
+psql "$DB" -qtAc "begin; set local request.jwt.claim.sub = '00000000-0000-0000-0000-000000000004'; set local role authenticated;
+  select case when (select count(*) from warnings where seen_at is null) = 1 and (select count(*) from member_notes) = 0
+  then 'OK  le membre voit son avertissement, pas les notes de l''équipe' else 'ÉCHEC  avertissement ou notes' end; rollback;"
+psql "$DB" -tAc "begin; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000004', true);
+  select warning_seen((select id from warnings limit 1)); commit;" >/dev/null
+psql "$DB" -tAc "select case when (select seen_at from warnings limit 1) is not null
+  and exists (select 1 from audit_log where action = 'Avertissement envoyé' and detail = 'Restez courtois, merci.')
+  and (select suspended_until from profiles where id = '00000000-0000-0000-0000-000000000004') = 'infinity'
+  then 'OK  avertissement lu et noté au journal, commentaires coupés sans limite' else 'ÉCHEC  avertissement lu / commentaires coupés' end"
+psql "$DB" -qc "begin" -c "update articles set status = 'published' where id = (select id from articles limit 1)" -c "insert into comments (article_id, user_id, text) select id, '00000000-0000-0000-0000-000000000004', 'test' from articles where status = 'published' limit 1" -c "rollback" 2>&1 | grep -q "ne peut plus commenter" && echo "OK  commentaire refusé quand les commentaires sont coupés" || echo "ÉCHEC  commentaires coupés"
+
+echo "--- Pseudo : un changement toutes les 6 semaines, le premier libre"
+U=00000000-0000-0000-0000-000000000005
+psql "$DB" -qtA -o /dev/null -c "begin; set local request.jwt.claim.sub = '$U'; update profiles set pseudo = 'premier_essai' where id = '$U'; commit;"
+{ psql "$DB" -qtA -c "begin; set local request.jwt.claim.sub = '$U'; update profiles set pseudo = 'second_essai' where id = '$U'; commit;" 2>&1 || true; } | grep -q "pourrez changer de pseudo" && echo "OK  deuxième changement refusé avant 6 semaines" || echo "ÉCHEC  limite du pseudo"
+psql "$DB" -qtA -o /dev/null -c "begin; select set_config('request.jwt.claim.sub', (select id::text from profiles where role = 'admin' limit 1), true); select unlock_pseudo('$U'); commit;" \
+  -c "begin; set local request.jwt.claim.sub = '$U'; update profiles set pseudo = 'second_essai' where id = '$U'; commit;"
+psql "$DB" -tAc "select case when pseudo = 'second_essai' then 'OK  changement débloqué par l''équipe' else 'ÉCHEC  déblocage du pseudo' end from profiles where id = '$U'"
 
 echo "--- Installation automatique sur une base vide"
 psql "$ADMIN" -qc "drop database if exists titre_vide" -c "create database titre_vide"
@@ -37,7 +68,7 @@ VIDE=${DB/titre_test/titre_vide}
 psql "$VIDE" -v ON_ERROR_STOP=1 -q -f test/supabase-stub.sql
 DATABASE_URL="$VIDE" npx tsx src/install.ts
 DATABASE_URL="$VIDE" npx tsx src/install.ts
-psql "$VIDE" -qc "delete from app_settings where key in ('FLASH_ENABLED', 'LIVE_UPDATES')" # rallumés pour les tests (voir 0042)
+psql "$VIDE" -qc "delete from app_settings where key in ('FLASH_ENABLED', 'LIVE_UPDATES')" # rallumés pour les tests (voir 0045)
 N=$(ls supabase/migrations/*.sql | wc -l)
 psql "$VIDE" -tAc "select case when count(*) = $N + 1 then 'OK  base vide installée toute seule ($N migrations + sources)' else 'ÉCHEC  installation automatique' end from _titre_migrations"
 psql "$VIDE" -tAc "select case when count(*) >= 10 then 'OK  sources de départ présentes' else 'ÉCHEC  sources absentes' end from sources"

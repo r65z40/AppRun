@@ -183,6 +183,10 @@ function Main() {
   }, [p.active, p.quota, premium, p.taste, p.adsPersonalized, flashVer, edVer, picks, pastDay, edSeen]);
   const [ri, setRi] = useState(HOME);
   const [idx, setIdx] = useState<Record<string, number>>({});
+  // Fil rebâti sous nos pieds (nouvelle édition au retour dans l'app, rubrique vidée) : si la carte affichée
+  // n'existe plus, on repart du haut du fil au lieu de viser une rubrique absente (l'app plantait au geste suivant).
+  const lost = !cols[ri] || (idx[cols[ri].id] ?? 0) >= cols[ri].cards.length;
+  if (lost && (ri !== 0 || Object.keys(idx).length)) { setRi(0); setIdx({}); }
   const [seen, setSeen] = useState<Set<string>>(() => new Set());
   // Le quota du lecteur ne compte pas TITRES : tout le monde les voit, Mon édition vient en plus.
   const used = useMemo(() => {
@@ -337,7 +341,9 @@ function Main() {
   useEffect(() => {
     if (phase !== 'feed') return;
     let alive = true;
-    Promise.all([loadMessages(), acc.getLocal('titre.seenMessages')]).then(([list, raw]) => {
+    Promise.all([loadMessages(), acc.getLocal('titre.seenMessages'), acc.myWarning()]).then(([list, raw, warn]) => {
+      // Un avertissement de l'équipe passe avant tout autre message (id préfixé « w: » pour le marquer lu).
+      if (warn) return void setTimeout(() => alive && setWelcome({ id: `w:${warn.id}`, title: 'Avertissement de l’équipe', body: warn.message, audience: 'members' }), 900);
       const seenIds: string[] = raw ? JSON.parse(raw) : [];
       const m = acc.currentMe();
       const fits = (x: AppMessage) => x.audience === 'all' || (x.audience === 'premium' && premium) || (x.audience === 'free' && !premium) || (x.audience === 'members' && !!m) || (x.audience === 'guests' && !m);
@@ -349,6 +355,7 @@ function Main() {
   const closeWelcome = () => {
     const id = welcome?.id;
     setWelcome(null);
+    if (id?.startsWith('w:')) return void acc.warningSeen(id.slice(2));
     if (id) acc.getLocal('titre.seenMessages').then((raw) => acc.setLocal('titre.seenMessages', JSON.stringify([...(raw ? JSON.parse(raw) : []), id].slice(-50))));
   };
   // Première fois sur TITRES ou Mon édition : une courte explication, une seule fois par téléphone.
@@ -521,11 +528,11 @@ function Main() {
       .finally(() => setLoadingCmts(false));
   };
   const setCmtList = (a: Article, f: (l: Comment[]) => Comment[]) => setComments((m) => ({ ...m, [a.id]: f(m[a.id] ?? commentsOf(a)) }));
-  const sendComment = async (text: string): Promise<string | null> => {
+  const sendComment = async (text: string, parent?: string): Promise<string | null> => {
     const a = cmts;
     if (!a) return null;
     if (!acc.isLive(a.id)) {
-      const c: Comment = { id: 'm' + Date.now(), who: 'lecteur_matinal', color: C.violet, text, likes: 0, dislikes: 0, ago: "à l'instant", mine: 0, order: -1 - commentsOf(a).length, own: true };
+      const c: Comment = { id: 'm' + Date.now(), who: 'lecteur_matinal', color: C.violet, text, likes: 0, dislikes: 0, ago: "à l'instant", mine: 0, order: -1 - commentsOf(a).length, own: true, parent };
       setCmtList(a, (l) => [...l, c]);
       return c.id;
     }
@@ -535,7 +542,7 @@ function Main() {
       return null;
     }
     try {
-      await acc.postComment(a.id, text);
+      await acc.postComment(a.id, text, parent);
       const list = await acc.loadComments(a.id);
       setComments((x) => ({ ...x, [a.id]: list }));
       return list.find((c) => c.own && c.text === text.trim())?.id ?? null;
@@ -559,6 +566,13 @@ function Main() {
     if (!a || !acc.isLive(a.id)) return showToast('Merci, l’équipe va vérifier ce commentaire.');
     withAccount('Connectez-vous pour signaler un commentaire.', () => {
       acc.reportComment(c.id).then(() => showToast('Merci, l’équipe va vérifier ce commentaire.')).catch(() => showToast('Signalement non envoyé. Réessayez.'));
+    });
+  };
+  const flagProfile = (c: Comment) => {
+    const a = cmts;
+    if (!a || !acc.isLive(a.id)) return showToast('Merci, l’équipe va vérifier ce profil.');
+    withAccount('Connectez-vous pour signaler un profil.', () => {
+      acc.reportProfile(c.id).then(() => showToast('Merci, l’équipe va vérifier ce profil.')).catch(() => showToast('Signalement non envoyé. Réessayez.'));
     });
   };
   const blockComment = (c: Comment) => {
@@ -760,6 +774,7 @@ function Main() {
         onSend={sendComment}
         onVote={voteComment}
         onFlag={flagComment}
+        onFlagProfile={flagProfile}
         onDelete={deleteComment}
         onBlock={blockComment}
         loadCard={(c) => (acc.isLive(c.id) ? acc.readerCard(c.id) : Promise.resolve(demoCard(c)))}
