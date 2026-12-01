@@ -481,7 +481,8 @@ function Main() {
   };
   const onEndOfColumn = () => {
     if (cols[ri].id === 'flash') showToast('Vous êtes à jour. Les nouvelles infos arrivent ici dès qu’elles tombent.');
-    else if (cols[ri].id === 'edition' || used >= limit) openBravo();
+    else if (used >= limit) openBravo();
+    else if (cols[ri].id === 'edition') showToast('Fin de Mon édition. Glissez vers la droite pour voir les autres infos.');
     else if (cols[ri].id === 'titres') showToast('Vous avez l’essentiel. Glissez vers la gauche pour Mon édition.');
     else showToast('Fin de la rubrique. Glissez vers la droite pour en voir une autre.');
   };
@@ -677,8 +678,8 @@ function Main() {
     setLimit((l) => l + moreCount);
     bravoShown.current = false;
     // On enchaîne sur la première rubrique qui a encore des infos non lues.
-    const ci = cols.findIndex((c, k) => k > 0 && c.cards.some((x) => isArticle(x) && !seen.has(x.id)));
-    if (ci > 0) {
+    const ci = cols.findIndex((c) => c.cards.some((x) => isArticle(x) && !seen.has(x.id)));
+    if (ci >= 0) {
       const k = cols[ci].cards.findIndex((x) => isArticle(x) && !seen.has(x.id));
       setRi(ci);
       setIdx((m) => ({ ...m, [cols[ci].id]: k }));
