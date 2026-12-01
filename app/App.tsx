@@ -330,7 +330,9 @@ function Main() {
   useEffect(() => {
     if (phase !== 'feed') return;
     let alive = true;
-    Promise.all([loadMessages(), acc.getLocal('titre.seenMessages')]).then(([list, raw]) => {
+    Promise.all([loadMessages(), acc.getLocal('titre.seenMessages'), acc.myWarning()]).then(([list, raw, warn]) => {
+      // Un avertissement de l'équipe passe avant tout autre message (id préfixé « w: » pour le marquer lu).
+      if (warn) return void setTimeout(() => alive && setWelcome({ id: `w:${warn.id}`, title: 'Avertissement de l’équipe', body: warn.message, audience: 'members' }), 900);
       const seenIds: string[] = raw ? JSON.parse(raw) : [];
       const m = acc.currentMe();
       const fits = (x: AppMessage) => x.audience === 'all' || (x.audience === 'premium' && premium) || (x.audience === 'free' && !premium) || (x.audience === 'members' && !!m) || (x.audience === 'guests' && !m);
@@ -342,6 +344,7 @@ function Main() {
   const closeWelcome = () => {
     const id = welcome?.id;
     setWelcome(null);
+    if (id?.startsWith('w:')) return void acc.warningSeen(id.slice(2));
     if (id) acc.getLocal('titre.seenMessages').then((raw) => acc.setLocal('titre.seenMessages', JSON.stringify([...(raw ? JSON.parse(raw) : []), id].slice(-50))));
   };
   const readMs = useRef(0);
@@ -538,6 +541,13 @@ function Main() {
     if (!a || !acc.isLive(a.id)) return showToast('Merci, l’équipe va vérifier ce commentaire.');
     withAccount('Connectez-vous pour signaler un commentaire.', () => {
       acc.reportComment(c.id).then(() => showToast('Merci, l’équipe va vérifier ce commentaire.')).catch(() => showToast('Signalement non envoyé. Réessayez.'));
+    });
+  };
+  const flagProfile = (c: Comment) => {
+    const a = cmts;
+    if (!a || !acc.isLive(a.id)) return showToast('Merci, l’équipe va vérifier ce profil.');
+    withAccount('Connectez-vous pour signaler un profil.', () => {
+      acc.reportProfile(c.id).then(() => showToast('Merci, l’équipe va vérifier ce profil.')).catch(() => showToast('Signalement non envoyé. Réessayez.'));
     });
   };
   const blockComment = (c: Comment) => {
@@ -739,6 +749,7 @@ function Main() {
         onSend={sendComment}
         onVote={voteComment}
         onFlag={flagComment}
+        onFlagProfile={flagProfile}
         onDelete={deleteComment}
         onBlock={blockComment}
         loadCard={(c) => (acc.isLive(c.id) ? acc.readerCard(c.id) : Promise.resolve(demoCard(c)))}

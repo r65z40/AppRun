@@ -347,6 +347,22 @@ export async function reportComment(commentId: string) {
   }
 }
 
+/** Avertissement de l'équipe pas encore lu (le plus ancien d'abord). */
+export async function myWarning(): Promise<{ id: string; message: string } | null> {
+  if (!session) return null;
+  const l = await api<{ id: string; message: string }[]>(`warnings?select=id,message&user_id=eq.${session.uid}&seen_at=is.null&order=created_at.asc&limit=1`).catch(() => []);
+  return l[0] ?? null;
+}
+
+export async function warningSeen(id: string) {
+  await api('rpc/warning_seen', { method: 'POST', body: { wid: id } }).catch(() => {});
+}
+
+/** Signaler le profil (pseudo) de l'auteur de ce commentaire. */
+export async function reportProfile(commentId: string) {
+  await api('rpc/report_profile', { method: 'POST', body: { cid: commentId } });
+}
+
 /** Ne plus voir les commentaires de l'auteur de ce commentaire. */
 export async function blockAuthor(commentId: string) {
   await api('rpc/block_author', { method: 'POST', body: { cid: commentId } });
