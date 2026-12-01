@@ -4273,7 +4273,7 @@ begin
 end $$;
 grant execute on function public.ad_hits(text, jsonb) to anon, authenticated;
 
--- ===== supabase/migrations/0042_reponses_commentaires.sql
+-- ===== supabase/migrations/0043_reponses_commentaires.sql
 -- Répondre à un commentaire, sur un seul niveau : une réponse à une réponse s'accroche au commentaire d'origine.
 -- Une réponse est un commentaire comme un autre : mêmes garde-fous (pseudo, 5/min, mots interdits, compte suspendu ou coupé).
 alter table public.comments add column if not exists parent_id uuid references public.comments (id) on delete cascade;
