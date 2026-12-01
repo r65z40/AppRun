@@ -500,11 +500,11 @@ function Main() {
       .finally(() => setLoadingCmts(false));
   };
   const setCmtList = (a: Article, f: (l: Comment[]) => Comment[]) => setComments((m) => ({ ...m, [a.id]: f(m[a.id] ?? commentsOf(a)) }));
-  const sendComment = async (text: string): Promise<string | null> => {
+  const sendComment = async (text: string, parent?: string): Promise<string | null> => {
     const a = cmts;
     if (!a) return null;
     if (!acc.isLive(a.id)) {
-      const c: Comment = { id: 'm' + Date.now(), who: 'lecteur_matinal', color: C.violet, text, likes: 0, dislikes: 0, ago: "à l'instant", mine: 0, order: -1 - commentsOf(a).length, own: true };
+      const c: Comment = { id: 'm' + Date.now(), who: 'lecteur_matinal', color: C.violet, text, likes: 0, dislikes: 0, ago: "à l'instant", mine: 0, order: -1 - commentsOf(a).length, own: true, parent };
       setCmtList(a, (l) => [...l, c]);
       return c.id;
     }
@@ -514,7 +514,7 @@ function Main() {
       return null;
     }
     try {
-      await acc.postComment(a.id, text);
+      await acc.postComment(a.id, text, parent);
       const list = await acc.loadComments(a.id);
       setComments((x) => ({ ...x, [a.id]: list }));
       return list.find((c) => c.own && c.text === text.trim())?.id ?? null;

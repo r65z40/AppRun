@@ -297,7 +297,7 @@ function ago(iso: string) {
   return h < 24 ? `il y a ${h} h` : `il y a ${Math.round(h / 24)} j`;
 }
 
-type Row = { id: string; text: string; pseudo: string; created_at: string; likes: number; dislikes: number; mine: number; own: boolean; premium?: boolean; badges?: Comment['badges'] };
+type Row = { id: string; text: string; pseudo: string; created_at: string; likes: number; dislikes: number; mine: number; own: boolean; premium?: boolean; badges?: Comment['badges']; parent_id?: string | null };
 export async function loadComments(articleId: string): Promise<Comment[]> {
   const rows = await api<Row[]>('rpc/article_comments', { method: 'POST', body: { aid: articleId } });
   // L'app ajoute elle-même le vote du lecteur aux compteurs : on le retire des totaux reçus.
@@ -314,6 +314,7 @@ export async function loadComments(articleId: string): Promise<Comment[]> {
     own: r.own,
     premium: !!r.premium,
     badges: r.badges,
+    parent: r.parent_id ?? undefined,
   }));
 }
 
@@ -328,8 +329,8 @@ export async function setShowBadges(show: boolean) {
   if (me) { me = { ...me, showBadges: show }; emit(); }
 }
 
-export async function postComment(articleId: string, text: string) {
-  await api('comments', { method: 'POST', body: { article_id: articleId, user_id: session!.uid, text: text.trim() } });
+export async function postComment(articleId: string, text: string, parent?: string) {
+  await api('comments', { method: 'POST', body: { article_id: articleId, user_id: session!.uid, text: text.trim(), ...(parent ? { parent_id: parent } : {}) } });
 }
 
 export async function voteComment(commentId: string, v: -1 | 0 | 1) {
