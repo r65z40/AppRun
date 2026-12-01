@@ -35,7 +35,7 @@ import { shareArticle } from './ShareCard';
 import type { Signal } from './algo';
 
 const EXT = 140; // les photos débordent sur les côtés pour se fondre entre rubriques
-const MAX_COLS = 14; // Mon édition + Dernière minute + 12 rubriques
+const MAX_COLS = 15; // Mon édition + TITRES + Dernière minute + 12 rubriques
 
 export type FeedApi = {
   cols: Column[];
@@ -94,8 +94,8 @@ export function Feed(p: FeedApi & { W: number; H: number }) {
   const y0 = useSharedValue(0), y1 = useSharedValue(0), y2 = useSharedValue(0), y3 = useSharedValue(0);
   const y4 = useSharedValue(0), y5 = useSharedValue(0), y6 = useSharedValue(0), y7 = useSharedValue(0);
   const y8 = useSharedValue(0), y9 = useSharedValue(0), y10 = useSharedValue(0), y11 = useSharedValue(0);
-  const y12 = useSharedValue(0), y13 = useSharedValue(0);
-  const ys = [y0, y1, y2, y3, y4, y5, y6, y7, y8, y9, y10, y11, y12, y13].slice(0, MAX_COLS);
+  const y12 = useSharedValue(0), y13 = useSharedValue(0), y14 = useSharedValue(0);
+  const ys = [y0, y1, y2, y3, y4, y5, y6, y7, y8, y9, y10, y11, y12, y13, y14].slice(0, MAX_COLS);
 
   // Ce que le fil du geste (thread UI) doit savoir de l'état.
   const sRi = useSharedValue(p.ri);
@@ -691,6 +691,8 @@ function Header({ api, top, W, goRub }: { api: FeedApi; top: number; W: number; 
         <Text maxFontSizeMultiplier={MAX_SCALE} style={styles.progTxt}>
           {api.cols[api.ri]?.id === 'flash' ? (
             'Mise à jour en continu'
+          ) : api.cols[api.ri]?.id === 'titres' ? (
+            'L’essentiel du moment, pour tous'
           ) : (
             <>
               {api.cols[api.ri]?.id === 'edition' ? 'Sélection selon vos choix · ' : ''}

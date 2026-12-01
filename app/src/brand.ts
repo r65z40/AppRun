@@ -33,6 +33,10 @@ export const TEXTS = {
   end_title: "C'est tout pour aujourd'hui.",
   end_bye: 'À demain.',
   premium_pitch: 'L’actu qui compte, sans aucune interruption.',
+  titres_intro_title: 'TITRES, l’essentiel du jour.',
+  titres_intro_text: 'Les infos les plus importantes du moment, tous domaines confondus, les mêmes pour tout le monde. Pas besoin de passer d’une rubrique à l’autre : ici, vous savez ce qui compte.',
+  edition_intro_title: 'Mon édition, rien que pour vous.',
+  edition_intro_text: 'Des infos choisies selon vos rubriques et ce que vous lisez, sans répéter celles de TITRES. Elle apprend de vos likes au fil des jours.',
 };
 
 export const NOTIF = {
@@ -86,6 +90,10 @@ export const RULES = {
   past_days_free: 1,
   /** Ligne « Pourquoi c'est important » dans la lecture plein écran (0 = masquée). */
   show_matters: 1,
+  /** Nombre d'infos dans TITRES (8 à 12). */
+  titres_count: 10,
+  /** Onglet Dernière minute : suit l'interrupteur « Activée » du back office (IA > Dernière minute). */
+  flash: true,
 };
 
 /** Carte image créée quand un lecteur partage une info (Personnalisation > Carte de partage). */
@@ -120,7 +128,7 @@ export const RECOG = {
   color_pseudo: true,
 };
 
-type Config = { recognition?: Record<string, unknown> | null; brand?: Record<string, unknown> | null; texts?: Record<string, unknown> | null; notifications?: Record<string, unknown> | null; rules?: Record<string, unknown> | null; nudges?: Record<string, unknown> | null };
+type Config = { flash?: boolean; recognition?: Record<string, unknown> | null; brand?: Record<string, unknown> | null; texts?: Record<string, unknown> | null; notifications?: Record<string, unknown> | null; rules?: Record<string, unknown> | null; nudges?: Record<string, unknown> | null };
 
 const URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
@@ -162,6 +170,7 @@ function apply(c: Config) {
   const rt = str(r.title, 80); if (rt) RECAP.title = rt;
   const rb = str(r.body, 200); if (rb) RECAP.body = rb;
   applyRules(c.rules ?? {}, c.nudges ?? {});
+  RULES.flash = c.flash !== false;
   Object.assign(RECOG, DEF.recog);
   const g = c.recognition ?? {};
   const mp = typeof g.minutes_per_article === 'number' && g.minutes_per_article >= 0 && g.minutes_per_article <= 60 ? g.minutes_per_article : null;
@@ -198,6 +207,7 @@ function applyRules(r: Record<string, unknown>, g: Record<string, unknown>) {
   const lr = int(r.live_refresh_min, 1, 60); if (lr) RULES.live_refresh_min = lr;
   const pd = int(r.past_days_free, 0, 30); if (pd !== null) RULES.past_days_free = pd;
   if (r.show_matters === 0) RULES.show_matters = 0;
+  const tc = int(r.titres_count, 8, 12); if (tc) RULES.titres_count = tc;
   for (const k of ['account', 'premium'] as const) {
     const x = (g[k] ?? {}) as Record<string, unknown>;
     const d = NUDGES[k] as { enabled: boolean; every_days: number; after_cards: number; text?: string };
@@ -242,7 +252,7 @@ export async function bootBrand(): Promise<void> {
   const fresh = await fetchConfig(1500);
   if (fresh) {
     apply(fresh);
-    setLocal(CACHE, JSON.stringify({ brand: fresh.brand, texts: fresh.texts, notifications: fresh.notifications, rules: fresh.rules, nudges: fresh.nudges, recognition: fresh.recognition }));
+    setLocal(CACHE, JSON.stringify({ flash: fresh.flash, brand: fresh.brand, texts: fresh.texts, notifications: fresh.notifications, rules: fresh.rules, nudges: fresh.nudges, recognition: fresh.recognition }));
   }
   await loadFont(BRAND.font, 3000);
 }

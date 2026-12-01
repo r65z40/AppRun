@@ -9,6 +9,10 @@ ADMIN=${DB/titre_test/postgres}
 psql "$ADMIN" -qc "drop database if exists titre_test" -c "create database titre_test"
 psql "$DB" -v ON_ERROR_STOP=1 -q -f test/supabase-stub.sql -f supabase/setup.sql
 DATABASE_URL="$DB" MOCK_AI=1 AUTO_PUBLISH=0 npx tsx src/run.ts --fixtures test/feeds
+# Après ce premier passage (qui installe aussi les migrations) : 0045 coupe Dernière minute et les mises à jour horaires (choix de fen, 01/12) ; les tests les rallument pour les vérifier.
+psql "$DB" -tAc "select case when count(*) = 2 then 'OK  Dernière minute et mises à jour horaires coupées par défaut' else 'ÉCHEC  0045 n''a pas coupé Dernière minute' end from app_settings where key in ('FLASH_ENABLED', 'LIVE_UPDATES') and value = '0'"
+psql "$DB" -tAc "select case when not (app_config()->>'flash')::boolean then 'OK  l''app masque l''onglet Dernière minute' else 'ÉCHEC  onglet Dernière minute' end"
+psql "$DB" -qc "delete from app_settings where key in ('FLASH_ENABLED', 'LIVE_UPDATES')"
 DATABASE_URL="$DB" MOCK_AI=1 npx tsx src/flash.ts --fixtures test/feeds
 DATABASE_URL="$DB" MOCK_AI=1 npx tsx src/flash.ts --fixtures test/feeds
 echo "--- Vérifications"
@@ -64,6 +68,7 @@ VIDE=${DB/titre_test/titre_vide}
 psql "$VIDE" -v ON_ERROR_STOP=1 -q -f test/supabase-stub.sql
 DATABASE_URL="$VIDE" npx tsx src/install.ts
 DATABASE_URL="$VIDE" npx tsx src/install.ts
+psql "$VIDE" -qc "delete from app_settings where key in ('FLASH_ENABLED', 'LIVE_UPDATES')" # rallumés pour les tests (voir 0045)
 N=$(ls supabase/migrations/*.sql | wc -l)
 psql "$VIDE" -tAc "select case when count(*) = $N + 1 then 'OK  base vide installée toute seule ($N migrations + sources)' else 'ÉCHEC  installation automatique' end from _titre_migrations"
 psql "$VIDE" -tAc "select case when count(*) >= 10 then 'OK  sources de départ présentes' else 'ÉCHEC  sources absentes' end from sources"

@@ -7,11 +7,11 @@ import { useSharedValue, withSpring } from 'react-native-reanimated';
 import { DeviceMotion } from 'expo-sensors';
 import { useFonts, Archivo_400Regular, Archivo_600SemiBold, Archivo_900Black } from '@expo-google-fonts/archivo';
 import { C } from './src/theme';
-import { NOTIF, NUDGES, RULES } from './src/brand';
+import { NOTIF, NUDGES, RULES, TEXTS } from './src/brand';
 import { notifWanted, onRecapTap, setNotif, syncNotif } from './src/notify';
 import { RUBRICS } from './src/content';
 import * as SplashScreen from 'expo-splash-screen';
-import { buildColumns, demoCard, rubricOf, seedComments } from './src/edition';
+import { buildColumns, HOME, demoCard, rubricOf, seedComments } from './src/edition';
 import { adHit, loadAds } from './src/ads';
 import { startAdMob } from './src/admob';
 import { Feed } from './src/Feed';
@@ -38,10 +38,12 @@ type AccountAsk = { reason: string | null; then?: () => void; start?: 'newpass' 
 /** Empreinte de l'édition chargée : change quand des infos arrivent ou que l'ordre bouge. */
 const editionSig = () => RUBRICS.map((r) => r.items.map((a) => a.id).join(',')).join('|');
 
+const TOP = ['edition', 'titres', 'flash']; // colonnes gardées entières (jamais filtrées ni retirées)
 const DWELL_MS = 1200; // une info compte comme lue après ~1 s à l'écran
 /** L'édition de l'algorithme, ou null si la base ne répond pas vite (l'app compose alors elle-même). */
 const fetchPicks = (active: string[], quota: number, perso: boolean) =>
-  Promise.race([loadMyEdition(active, quota, perso), new Promise<null>((r) => setTimeout(() => r(null), 2500))]);
+  // On en demande plus : celles déjà dans TITRES sont retirées de Mon édition.
+  Promise.race([loadMyEdition(active, quota + RULES.titres_count, perso), new Promise<null>((r) => setTimeout(() => r(null), 2500))]);
 
 // Sur ordinateur (version web), l'app s'affiche dans un cadre de téléphone au centre de la page.
 const framed = (w: number) => Platform.OS === 'web' && w > 560;
@@ -168,24 +170,29 @@ function Main() {
     fetchPicks(p.active, p.quota, p.perso !== false).then((r) => live && r && setPicks(r));
     return () => { live = false; };
   }, [phase, p.active.join(','), p.quota, p.perso, me?.uid, edVer, tasteVer]);
-  // Infos vues dans Mon édition (même sans les ouvrir) : plus reproposées dans les rubriques.
+  // Infos vues dans Mon édition ou TITRES (même sans les ouvrir) : plus reproposées dans les rubriques.
   const [edSeen, setEdSeen] = useState<Set<string>>(() => new Set());
   const cols = useMemo(() => {
     const c = buildColumns(p.active, p.quota, premium, p.taste, p.adsPersonalized, picks)
-      .map((col) => (col.id === 'edition' || col.id === 'flash' ? col : { ...col, cards: col.cards.filter((x) => !edSeen.has(x.id)) }))
-      .filter((col) => col.cards.some(isArticle) || col.id === 'edition' || col.id === 'flash');
+      .map((col) => (TOP.includes(col.id) ? col : { ...col, cards: col.cards.filter((x) => !edSeen.has(x.id)) }))
+      .filter((col) => col.cards.some(isArticle) || TOP.includes(col.id));
     // Récap : toutes les infos de la semaine retenues, de la plus marquante à la moins marquante, sans pub.
-    if (pastDay === WEEK) c[0] = { ...c[0], name: 'La semaine', tags: {}, cards: RUBRICS.flatMap((r) => r.items).sort((a, b) => weekScore(b.importance ?? 5, b) - weekScore(a.importance ?? 5, a)) };
+    if (pastDay === WEEK) c.splice(0, 2, { ...c[0], name: 'La semaine', tags: {}, cards: RUBRICS.flatMap((r) => r.items).sort((a, b) => weekScore(b.importance ?? 5, b) - weekScore(a.importance ?? 5, a)) });
     else if (pastDay) c[0].name = `Édition · ${shortDay(pastDay)}`;
     return c;
   }, [p.active, p.quota, premium, p.taste, p.adsPersonalized, flashVer, edVer, picks, pastDay, edSeen]);
-  const [ri, setRi] = useState(0);
+  const [ri, setRi] = useState(HOME);
   const [idx, setIdx] = useState<Record<string, number>>({});
   // Fil rebâti sous nos pieds (nouvelle édition au retour dans l'app, rubrique vidée) : si la carte affichée
   // n'existe plus, on repart du haut du fil au lieu de viser une rubrique absente (l'app plantait au geste suivant).
   const lost = !cols[ri] || (idx[cols[ri].id] ?? 0) >= cols[ri].cards.length;
   if (lost && (ri !== 0 || Object.keys(idx).length)) { setRi(0); setIdx({}); }
   const [seen, setSeen] = useState<Set<string>>(() => new Set());
+  // Le quota du lecteur ne compte pas TITRES : tout le monde les voit, Mon édition vient en plus.
+  const used = useMemo(() => {
+    const t = new Set(cols.find((c) => c.id === 'titres')?.cards.map((c) => c.id));
+    return [...seen].filter((id) => !t.has(id)).length;
+  }, [seen, cols]);
   // Infos lues aujourd'hui, gardées sur le téléphone : le quota ne repart pas à zéro quand on rouvre l'app.
   const restoreSeen = (quota: number) => {
     setLimit(quota);
@@ -351,6 +358,19 @@ function Main() {
     if (id?.startsWith('w:')) return void acc.warningSeen(id.slice(2));
     if (id) acc.getLocal('titre.seenMessages').then((raw) => acc.setLocal('titre.seenMessages', JSON.stringify([...(raw ? JSON.parse(raw) : []), id].slice(-50))));
   };
+  // Première fois sur TITRES ou Mon édition : une courte explication, une seule fois par téléphone.
+  const [intro, setIntro] = useState<'titres' | 'edition' | null>(null);
+  const colId = cols[ri]?.id;
+  useEffect(() => {
+    if (phase !== 'feed' || pastDay || (colId !== 'titres' && colId !== 'edition')) return;
+    let alive = true;
+    acc.getLocal(`titre.intro.${colId}`).then((v) => alive && !v && setIntro(colId));
+    return () => { alive = false; };
+  }, [phase, colId, pastDay]);
+  const closeIntro = () => {
+    if (intro) acc.setLocal(`titre.intro.${intro}`, '1');
+    setIntro(null);
+  };
   const readMs = useRef(0);
   const shownAt = useRef(Date.now());
   const bravoShown = useRef(false);
@@ -411,7 +431,7 @@ function Main() {
     if (phase !== 'feed' || overlay || !current || !isArticle(current)) return;
     shownAt.current = Date.now();
     const id = current.id;
-    const inEd = ri === 0 && cols[0]?.id === 'edition';
+    const inEd = cols[ri]?.id === 'edition' || cols[ri]?.id === 'titres';
     const t = setTimeout(() => { markSeen(id); if (inEd) setEdSeen((s) => (s.has(id) ? s : new Set(s).add(id))); }, DWELL_MS);
     return () => {
       const ms = Date.now() - shownAt.current;
@@ -443,7 +463,7 @@ function Main() {
 
   const canEnter = (c: Card) => {
     if (!isArticle(c) || seen.has(c.id)) return true;
-    if (seen.size >= limit) {
+    if (used >= limit) {
       openBravo();
       return false;
     }
@@ -455,17 +475,18 @@ function Main() {
   };
   const onEndOfColumn = () => {
     if (cols[ri].id === 'flash') showToast('Vous êtes à jour. Les nouvelles infos arrivent ici dès qu’elles tombent.');
-    else if (cols[ri].id === 'edition' || seen.size >= limit) openBravo();
+    else if (cols[ri].id === 'edition' || used >= limit) openBravo();
+    else if (cols[ri].id === 'titres') showToast('Vous avez l’essentiel. Glissez vers la gauche pour Mon édition.');
     else showToast('Fin de la rubrique. Glissez vers la droite pour en voir une autre.');
   };
 
   // Rubriques : quand l'édition est lue, on passe au fil de la rubrique suivante.
   useEffect(() => {
-    if (phase === 'feed' && !overlay && seen.size >= limit && !bravoShown.current) {
+    if (phase === 'feed' && !overlay && used >= limit && !bravoShown.current) {
       const t = setTimeout(openBravo, 900);
       return () => clearTimeout(t);
     }
-  }, [seen, limit, phase, overlay]);
+  }, [used, limit, phase, overlay]);
 
   /** Like (1) ou dislike (-1) ; un second appui annule. Le goût de la rubrique suit, pour ordonner l'édition. */
   const onReact = (a: Article, v: 1 | -1) => {
@@ -610,8 +631,8 @@ function Main() {
         nidx[next[ci].id] = Math.max(0, k);
       }
     }
-    if (np.quota !== p.quota) setLimit(Math.max(np.quota, seen.size));
-    bravoShown.current = seen.size >= Math.max(np.quota, limit) && bravoShown.current;
+    if (np.quota !== p.quota) setLimit(Math.max(np.quota, used));
+    bravoShown.current = used >= Math.max(np.quota, limit) && bravoShown.current;
     setP(np);
     setRi(nri);
     setIdx(nidx);
@@ -629,7 +650,7 @@ function Main() {
       setEdSeen(new Set());
       if (!day) restoreSeen(p.quota);
       bravoShown.current = false;
-      setRi(0);
+      setRi(day === WEEK ? 0 : HOME);
       setIdx({});
       setEdVer((v) => v + 1);
       showToast(day === WEEK ? 'Les infos de la semaine à ne pas rater' : day ? `Édition du ${dayLabel(`${day}T12:00:00Z`)}` : 'Édition du jour');
@@ -662,7 +683,7 @@ function Main() {
   const onReread = () => {
     setLimit(ALL_IDS.size);
     bravoShown.current = true;
-    setRi(0);
+    setRi(HOME);
     setIdx({});
     setOverlay(null);
   };
@@ -677,7 +698,7 @@ function Main() {
           cols={cols}
           ri={ri}
           idx={idx}
-          seenN={Math.min(seen.size, limit)}
+          seenN={Math.min(used, limit)}
           limit={limit}
           reactions={reactions}
           seen={seen}
@@ -787,6 +808,7 @@ function Main() {
       ) : null}
 
       {welcome && phase === 'feed' && !overlay ? <Welcome title={welcome.title} body={welcome.body} onClose={closeWelcome} /> : null}
+      {intro && !welcome && phase === 'feed' && !overlay ? <Welcome title={TEXTS[`${intro}_intro_title`]} body={TEXTS[`${intro}_intro_text`]} onClose={closeIntro} /> : null}
       {phase === 'onb' ? <Onboarding W={W} onDone={onOnb} /> : null}
       {/* Au-dessus de la présentation : un lien « mot de passe oublié » peut arriver sur un téléphone neuf. */}
       {account ? (
