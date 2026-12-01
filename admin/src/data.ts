@@ -43,6 +43,10 @@ export type RubricHint = { id: string; name: string; ai_hint: string | null };
 export type Role = 'reader' | 'moderator' | 'editor' | 'admin';
 export type Profile = { id: string; pseudo: string | null; email?: string | null; role: Role; premium: boolean; banned?: boolean; suspended_until?: string | null; ban_reason?: string | null; created_at: string };
 export type Comment = { id: string; article_id: string; user_id: string; text: string; status: 'visible' | 'hidden'; created_at: string; article_title?: string; pseudo?: string | null };
+/** Profil signalé par n lecteurs (regroupé). */
+export type ProfileReport = { profile_id: string; pseudo: string | null; n: number; last: string };
+/** Note interne sur un membre, visible seulement par l'équipe. */
+export type MemberNote = { id: string; note: string; created_at: string; author: { pseudo: string | null } | null };
 export type Report = { id: string; comment_id: string; reason: string | null; resolved: boolean; created_at: string; comment?: Comment };
 export type Flash = { id: string; status: 'published' | 'hidden'; rubric_id: string | null; importance: number; title: string; sentence: string; sources: { source: string; url: string }[]; manual: boolean; model: string | null; published_at: string; created_at: string;
   /** Sujet triste ou choquant : aucune alerte « sujet suivi ». */
@@ -138,6 +142,9 @@ export interface Api {
   saveRubricHint(id: string, ai_hint: string): Promise<void>;
   reports(): Promise<Report[]>;
   resolveReport(r: Report, hide: boolean): Promise<void>;
+  profileReports(): Promise<ProfileReport[]>;
+  /** Classe les signalements d'un profil (après avoir remis un pseudo neutre, ou non). */
+  closeProfileReports(profileId: string): Promise<void>;
   comments(): Promise<Comment[]>;
   setComment(id: string, status: Comment['status']): Promise<void>;
   setBanned(userId: string, ban: boolean, reason?: string): Promise<void>;
@@ -154,6 +161,13 @@ export interface Api {
   readerDetail(id: string): Promise<ReaderDetail>;
   exportReader(id: string): Promise<unknown>;
   resetPseudo(id: string): Promise<string>;
+  /** Le membre peut de nouveau changer de pseudo tout de suite (sinon : une fois toutes les 6 semaines). */
+  unlockPseudo(id: string): Promise<void>;
+  /** Avertissement écrit, montré au membre à sa prochaine ouverture de l'app (et noté au journal). */
+  warn(id: string, message: string): Promise<void>;
+  notes(id: string): Promise<MemberNote[]>;
+  addNote(id: string, note: string): Promise<void>;
+  deleteNote(noteId: string): Promise<void>;
   deleteUser(id: string): Promise<void>;
   audit(): Promise<AuditEntry[]>;
   /** Envoie une image et renvoie son adresse publique. */
@@ -304,6 +318,13 @@ function supabaseApi(sb: SupabaseClient): Api {
       if (hide) ok(await sb.from('comments').update({ status: 'hidden' }).eq('id', r.comment_id));
       ok(await sb.from('reports').update({ resolved: true }).eq('comment_id', r.comment_id));
     },
+    async profileReports() {
+      const rs = ok(await sb.from('profile_reports').select('profile_id, created_at, profiles(pseudo)').order('created_at', { ascending: false })) as unknown as { profile_id: string; created_at: string; profiles: { pseudo: string | null } | null }[];
+      const m = new Map<string, ProfileReport>();
+      rs.forEach((r) => { const g = m.get(r.profile_id); if (g) g.n++; else m.set(r.profile_id, { profile_id: r.profile_id, pseudo: r.profiles?.pseudo ?? null, n: 1, last: r.created_at }); });
+      return [...m.values()];
+    },
+    async closeProfileReports(profileId) { ok(await sb.from('profile_reports').delete().eq('profile_id', profileId)); },
     comments: async () => withNames(ok(await sb.from('comments').select('*').order('created_at', { ascending: false }).limit(100)) as Comment[]),
     async setComment(id, status) {
       ok(await sb.from('comments').update({ status }).eq('id', id));
@@ -325,6 +346,11 @@ function supabaseApi(sb: SupabaseClient): Api {
     readerDetail: async (id) => ok(await sb.rpc('admin_user_detail', { uid: id })) as ReaderDetail,
     exportReader: async (id) => ok(await sb.rpc('admin_user_export', { uid: id })),
     resetPseudo: async (id) => ok(await sb.rpc('reset_pseudo', { uid: id })) as string,
+    async unlockPseudo(id) { ok(await sb.rpc('unlock_pseudo', { uid: id })); },
+    async warn(id, message) { ok(await sb.rpc('warn_user', { uid: id, msg: message })); },
+    notes: async (id) => ok(await sb.from('member_notes').select('id, note, created_at, author:profiles!member_notes_author_fkey(pseudo)').eq('user_id', id).order('created_at', { ascending: false })) as unknown as MemberNote[],
+    async addNote(id, note) { ok(await sb.from('member_notes').insert({ user_id: id, note: note.trim() })); },
+    async deleteNote(noteId) { ok(await sb.from('member_notes').delete().eq('id', noteId)); },
     async deleteUser(id) {
       ok(await sb.rpc('delete_user', { uid: id }));
     },

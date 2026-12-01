@@ -4,7 +4,7 @@
 // s'il accepte les images, sinon l'image est téléchargée.
 // Tout se règle dans le back office : Personnalisation > Carte de partage (BRAND.share, lu par brand.ts).
 import React, { useEffect, useRef, useState } from 'react';
-import { Platform, Share, StyleSheet, Text, View } from 'react-native';
+import { PixelRatio, Platform, Share, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
 import { captureRef } from 'react-native-view-shot';
@@ -15,9 +15,11 @@ import { AppIcon, Rich } from './ui';
 import { rubricOf } from './edition';
 import type { Article } from './types';
 
-/** Taille de dessin (points) ; l'image sort en 1080 px de large. */
+/** Taille de dessin (points) ; l'image sort en 1080 px de large, en JPEG (~300 Ko). */
 export const SIZES = { story: [360, 640], portrait: [360, 450], square: [360, 360] } as const;
-const OUT_W = 1080;
+// Sur iPhone, la capture multiplie la taille demandée par la densité de l'écran (×3) : on divise d'avance,
+// sinon l'image fait 3240 px de large et plus de 20 Mo.
+const OUT_W = Platform.OS === 'ios' ? 1080 / PixelRatio.get() : 1080;
 
 const WEB = process.env.EXPO_PUBLIC_WEB_URL;
 /** Adresse jointe au partage : celle réglée, sinon le site de l'app. */
@@ -87,11 +89,11 @@ export function ShareCardHost() {
       let res: Result | null = null;
       try {
         const [w, h] = SIZES[SHARE.format];
-        const opts = { format: 'png' as const, quality: 1, width: OUT_W, height: Math.round((OUT_W * h) / w) };
+        const opts = { format: 'jpg' as const, quality: 0.85, width: OUT_W, height: Math.round((OUT_W * h) / w) };
         if (Platform.OS === 'web') res = await shareOnWeb(await captureRef(ref, { ...opts, result: 'data-uri' }), job.a);
         else if (await Sharing.isAvailableAsync()) {
           const uri = await captureRef(ref, { ...opts, result: 'tmpfile' });
-          await Sharing.shareAsync(uri, { mimeType: 'image/png', UTI: 'public.png', dialogTitle: `Partager : ${job.a.title}` });
+          await Sharing.shareAsync(uri, { mimeType: 'image/jpeg', UTI: 'public.jpeg', dialogTitle: `Partager : ${job.a.title}` });
           res = 'image';
         }
       } catch {
@@ -117,8 +119,8 @@ export function ShareCardHost() {
 
 async function shareOnWeb(dataUri: string, a: Article): Promise<Result> {
   const blob = await (await fetch(dataUri)).blob();
-  const name = `${BRAND.name}-${a.id}.png`.replace(/[^\w.-]+/g, '-');
-  const file = new File([blob], name, { type: 'image/png' });
+  const name = `${BRAND.name}-${a.id}.jpg`.replace(/[^\w.-]+/g, '-');
+  const file = new File([blob], name, { type: 'image/jpeg' });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   const link = shareLink();
   if (nav.canShare?.({ files: [file] })) {

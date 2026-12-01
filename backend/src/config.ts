@@ -100,7 +100,7 @@ export const cfg = {
   flashRelaxImportance: () => num('FLASH_RELAX_IMPORTANCE', 6, 4, 9),
 
   // Modération : l'IA tranche les commentaires signalés.
-  aiModeration: () => process.env.MODERATION !== 'words', // 'both' (défaut), 'words' ou 'ai'
+  aiModeration: () => ['both', 'ai'].includes(process.env.MODERATION ?? ''), // 'words' (défaut depuis 0041), 'both' ou 'ai'
 };
 
 /** Photo des réglages utilisés, gardée dans le journal de chaque passage. */

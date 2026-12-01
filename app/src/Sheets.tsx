@@ -200,11 +200,11 @@ function Angles({ a }: { a: Article }) {
   );
 }
 
-export function CommentsSheet({ a, open, onClose, H, comments, total, loading, onSend, onVote, onFlag, onDelete, onBlock, loadCard }: {
+export function CommentsSheet({ a, open, onClose, H, comments, total, loading, onSend, onVote, onFlag, onFlagProfile, onDelete, onBlock, loadCard }: {
   a: Article | null; open: boolean; onClose: () => void; H: number; comments: Comment[]; total: number; loading?: boolean;
   /** Envoie le commentaire ; renvoie son id (pour l'animer) ou null si l'envoi n'a pas eu lieu. */
   onSend: (text: string, parent?: string) => Promise<string | null>;
-  onVote: (c: Comment, v: -1 | 0 | 1) => void; onFlag: (c: Comment) => void; onDelete: (c: Comment) => void; onBlock: (c: Comment) => void;
+  onVote: (c: Comment, v: -1 | 0 | 1) => void; onFlag: (c: Comment) => void; onFlagProfile: (c: Comment) => void; onDelete: (c: Comment) => void; onBlock: (c: Comment) => void;
   /** Fiche de l'auteur, en touchant son pseudo. */
   loadCard: (c: Comment) => Promise<ReaderCard | null>;
 }) {
@@ -216,10 +216,10 @@ export function CommentsSheet({ a, open, onClose, H, comments, total, loading, o
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const reply = (c: Comment) => { feel('select'); setReplyTo(c); input.current?.focus(); };
-  const [card, setCard] = useState<{ who: string; data: ReaderCard | null | undefined } | null>(null);
+  const [card, setCard] = useState<{ c: Comment; who: string; data: ReaderCard | null | undefined } | null>(null);
   const openCard = (c: Comment) => {
     feel('select');
-    setCard({ who: c.who, data: undefined });
+    setCard({ c, who: c.who, data: undefined });
     loadCard(c).then((data) => setCard((x) => (x && x.who === c.who ? { ...x, data } : x)));
   };
   useEffect(() => { if (!open) { setCard(null); setReplyTo(null); } }, [open]);
@@ -300,7 +300,7 @@ export function CommentsSheet({ a, open, onClose, H, comments, total, loading, o
           </Press>
         </View>
       </KeyboardAvoidingView>
-      {card ? <ReaderCardView who={card.who} card={card.data} onClose={() => setCard(null)} /> : null}
+      {card ? <ReaderCardView who={card.who} card={card.data} onClose={() => setCard(null)} onReport={card.c.own ? undefined : () => { onFlagProfile(card.c); setCard(null); }} /> : null}
     </Sheet>
   );
 }
