@@ -29,6 +29,9 @@ export const TAGS: Record<Tag, { label: string; why: (a: Article) => string }> =
  * infos selon les goûts, découverte. Sans base ou hors ligne, l'app la compose elle-même avec les mêmes
  * proportions, à partir de taste (goût par rubrique : likes moins dislikes).
  */
+/** Colonne où s'ouvre l'app : TITRES. */
+export const HOME = 1;
+
 export function buildColumns(active: string[], quota: number, premium: boolean, taste: Record<string, number> = {}, adsPersonalized = false, picks: Pick[] | null = null): Column[] {
   const score = (id: string) => taste[id] ?? 0;
   const act = RUBRICS.filter((r) => active.includes(r.id) && r.items.length > 0).sort((a, b) => score(b.id) - score(a.id));
@@ -37,7 +40,10 @@ export function buildColumns(active: string[], quota: number, premium: boolean, 
   const why: Record<string, string> = {};
   const picked: Article[] = [];
   const take = (a: Article, t: Tag, w: string) => { picked.push(a); tags[a.id] = t; why[a.id] = w; };
-  const all = RUBRICS.flatMap((r) => r.items);
+  const imp = (a: Article) => a.importance ?? 5;
+  // TITRES : les infos les plus importantes, tous domaines, les mêmes pour tout le monde. Mon édition ne les répète pas.
+  const titres = RUBRICS.flatMap((r) => r.items).sort((a, b) => Number(!!b.essential) - Number(!!a.essential) || imp(b) - imp(a)).slice(0, RULES.titres_count);
+  const all = RUBRICS.flatMap((r) => r.items).filter((a) => !titres.includes(a));
   if (picks) {
     const byId = new Map(all.map((a) => [a.id, a]));
     for (const p of picks) {
@@ -47,8 +53,7 @@ export function buildColumns(active: string[], quota: number, premium: boolean, 
   }
   if (!picked.length) {
     // Même recette que la base : un quart de sujets majeurs, une découverte (1 sur 8), le reste selon les goûts.
-    const imp = (a: Article) => a.importance ?? 5;
-    const free = (a: Article) => !picked.includes(a);
+    const free = (a: Article) => !picked.includes(a) && !titres.includes(a);
     [...all].sort((a, b) => Number(!!b.essential) - Number(!!a.essential) || imp(b) - imp(a))
       .slice(0, Math.max(1, Math.round(quota * 0.25))).forEach((a) => take(a, 'ess', TAGS.ess.why(a)));
     const dec = others.flatMap((r) => r.items).filter(free).sort((a, b) => imp(b) - imp(a)).slice(0, Math.max(1, Math.round(quota * 0.12)));
@@ -64,8 +69,10 @@ export function buildColumns(active: string[], quota: number, premium: boolean, 
   const withAds = (cards: Column['cards'], place: Placement, column: string) => (premium ? cards : insertAds(cards, place, column, active, adsPersonalized));
   return [
     { id: 'edition', name: 'Mon édition', cards: withAds(edCards, 'edition', 'edition'), tags, why },
-    // Dernière minute : juste après l'édition, la plus récente en haut.
-    ...(FLASHES.length ? [{ id: 'flash', name: 'Dernière minute', cards: withAds(flashes, 'flash', 'flash'), tags: {} }] : []),
+    // TITRES : à droite de Mon édition, c'est là que l'app s'ouvre (HOME).
+    { id: 'titres', name: 'TITRES', cards: withAds(titres, 'edition', 'titres'), tags: {} },
+    // Dernière minute : masquée tant qu'elle est coupée dans le back office (IA > Dernière minute).
+    ...(RULES.flash && FLASHES.length ? [{ id: 'flash', name: 'Dernière minute', cards: withAds(flashes, 'flash', 'flash'), tags: {} }] : []),
     ...act.map((r) => ({ id: r.id, name: r.name, cards: withAds(r.items, 'rubrics', r.id), tags: {} })),
     // Puis les rubriques non suivies : toujours accessibles en continuant à glisser.
     ...others.map((r) => ({ id: r.id, name: r.name, cards: withAds(r.items, 'rubrics', r.id), tags: {}, extra: true })),

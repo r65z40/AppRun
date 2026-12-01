@@ -952,7 +952,7 @@ function AIPage({ say, admin }: { say: (m: string) => void; admin: boolean }) {
         <>
           <section className="panel settings">
             <h2>Dernière minute</h2>
-            {st.Toggle({ k: 'FLASH_ENABLED', label: 'Activée', help: 'Le moteur cherche les infos majeures toutes les 10 minutes, de 6 h à 23 h.', def: true })}
+            {st.Toggle({ k: 'FLASH_ENABLED', label: 'Activée', help: 'Le moteur cherche les infos majeures toutes les 10 minutes, de 6 h à 23 h, et l’onglet apparaît dans l’app. Coupée : plus aucun appel à l’IA pour la Dernière minute, l’onglet disparaît de l’app.', def: true })}
             {st.Toggle({ k: 'FLASH_AUTO_PUBLISH', label: 'Publier sans relecture', help: 'Sinon, les infos arrivent masquées et vous les mettez en ligne depuis la page Dernière minute.', def: true })}
             {st.Pick({ k: 'FLASH_MIN_IMPORTANCE', label: 'Importance minimum', help: 'Seuil pour publier une info en Dernière minute (sur 10).', def: '8', options: st.nums(range(6, 10), ' sur 10') })}
             {st.Pick({ k: 'FLASH_MIN_SOURCES', label: 'Médias minimum', help: 'Nombre de médias différents qui doivent annoncer le fait.', def: '2', options: st.nums([1, 2, 3, 4]) })}
