@@ -188,11 +188,8 @@ function Main() {
   const lost = !cols[ri] || (idx[cols[ri].id] ?? 0) >= cols[ri].cards.length;
   if (lost && (ri !== 0 || Object.keys(idx).length)) { setRi(0); setIdx({}); }
   const [seen, setSeen] = useState<Set<string>>(() => new Set());
-  // Le quota du lecteur ne compte pas TITRES : tout le monde les voit, Mon édition vient en plus.
-  const used = useMemo(() => {
-    const t = new Set(cols.find((c) => c.id === 'titres')?.cards.map((c) => c.id));
-    return [...seen].filter((id) => !t.has(id)).length;
-  }, [seen, cols]);
+  // Objectif du jour : toutes les infos lues, où qu'elles soient (TITRES, Mon édition, rubriques), une fois chacune.
+  const used = seen.size;
   // Infos lues aujourd'hui, gardées sur le téléphone : le quota ne repart pas à zéro quand on rouvre l'app.
   const restoreSeen = (quota: number) => {
     setLimit(quota);
@@ -372,6 +369,13 @@ function Main() {
     setIntro(null);
   };
   const readMs = useRef(0);
+  // Temps passé dans les résumés « Lire » : ajouté au temps réel de lecture.
+  const sumMs = useRef(0);
+  useEffect(() => {
+    if (!summary) return;
+    const t0 = Date.now();
+    return () => { const ms = Math.min(300000, Date.now() - t0); sumMs.current += ms; readMs.current += ms; };
+  }, [summary]);
   const shownAt = useRef(Date.now());
   const bravoShown = useRef(false);
 
@@ -430,12 +434,13 @@ function Main() {
   useEffect(() => {
     if (phase !== 'feed' || overlay || !current || !isArticle(current)) return;
     shownAt.current = Date.now();
+    const s0 = sumMs.current;
     const id = current.id;
     const inEd = cols[ri]?.id === 'edition' || cols[ri]?.id === 'titres';
     const t = setTimeout(() => { markSeen(id); if (inEd) setEdSeen((s) => (s.has(id) ? s : new Set(s).add(id))); }, DWELL_MS);
     return () => {
       const ms = Date.now() - shownAt.current;
-      readMs.current += Math.min(60000, ms);
+      readMs.current += Math.min(60000, Math.max(0, ms - (sumMs.current - s0))); // le temps du résumé est compté à part
       signal(id, 'view', ms); // temps passé sur la carte : passée trop vite ou lue longuement
       clearTimeout(t);
     };
@@ -458,8 +463,9 @@ function Main() {
       return n;
     });
 
-  const allRead = seen.size >= ALL_IDS.size;
-  const remaining = ALL_IDS.size - seen.size;
+  // Infos encore à lire dans le fil (les rubriques n'en montrent qu'un nombre fixe).
+  const remaining = useMemo(() => new Set(cols.flatMap((c) => c.cards.filter((x) => isArticle(x) && !seen.has(x.id)).map((x) => x.id))).size, [cols, seen]);
+  const allRead = remaining === 0;
 
   const canEnter = (c: Card) => {
     if (!isArticle(c) || seen.has(c.id)) return true;

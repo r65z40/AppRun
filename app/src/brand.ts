@@ -92,6 +92,8 @@ export const RULES = {
   show_matters: 1,
   /** Nombre d'infos dans TITRES (8 à 12). */
   titres_count: 10,
+  /** Nombre d'infos dans chaque rubrique (0 = toutes). */
+  rubric_count: 8,
   /** Onglet Dernière minute : suit l'interrupteur « Activée » du back office (IA > Dernière minute). */
   flash: true,
 };
@@ -208,6 +210,7 @@ function applyRules(r: Record<string, unknown>, g: Record<string, unknown>) {
   const pd = int(r.past_days_free, 0, 30); if (pd !== null) RULES.past_days_free = pd;
   if (r.show_matters === 0) RULES.show_matters = 0;
   const tc = int(r.titres_count, 8, 12); if (tc) RULES.titres_count = tc;
+  const rc = r.rubric_count === 0 ? 0 : int(r.rubric_count, 3, 30); if (rc !== null) RULES.rubric_count = rc;
   for (const k of ['account', 'premium'] as const) {
     const x = (g[k] ?? {}) as Record<string, unknown>;
     const d = NUDGES[k] as { enabled: boolean; every_days: number; after_cards: number; text?: string };
