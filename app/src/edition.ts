@@ -73,9 +73,9 @@ export function buildColumns(active: string[], quota: number, premium: boolean, 
     { id: 'titres', name: 'TITRES', cards: withAds(titres, 'edition', 'titres'), tags: {} },
     // Dernière minute : masquée tant qu'elle est coupée dans le back office (IA > Dernière minute).
     ...(RULES.flash && FLASHES.length ? [{ id: 'flash', name: 'Dernière minute', cards: withAds(flashes, 'flash', 'flash'), tags: {} }] : []),
-    ...act.map((r) => ({ id: r.id, name: r.name, cards: withAds(r.items, 'rubrics', r.id), tags: {} })),
+    ...act.map((r) => ({ id: r.id, name: r.name, cards: withAds(r.items.slice(0, RULES.rubric_count || undefined), 'rubrics', r.id), tags: {} })),
     // Puis les rubriques non suivies : toujours accessibles en continuant à glisser.
-    ...others.map((r) => ({ id: r.id, name: r.name, cards: withAds(r.items, 'rubrics', r.id), tags: {}, extra: true })),
+    ...others.map((r) => ({ id: r.id, name: r.name, cards: withAds(r.items.slice(0, RULES.rubric_count || undefined), 'rubrics', r.id), tags: {}, extra: true })),
   ];
 }
 

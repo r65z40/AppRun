@@ -691,11 +691,9 @@ function Header({ api, top, W, goRub }: { api: FeedApi; top: number; W: number; 
         <Text maxFontSizeMultiplier={MAX_SCALE} style={styles.progTxt}>
           {api.cols[api.ri]?.id === 'flash' ? (
             'Mise à jour en continu'
-          ) : api.cols[api.ri]?.id === 'titres' ? (
-            'L’essentiel du moment, pour tous'
           ) : (
             <>
-              {api.cols[api.ri]?.id === 'edition' ? 'Sélection selon vos choix · ' : ''}
+              {api.cols[api.ri]?.id === 'edition' ? 'Sélection selon vos choix · ' : api.cols[api.ri]?.id === 'titres' ? 'L’essentiel, pour tous · ' : ''}
               <Text maxFontSizeMultiplier={MAX_SCALE} style={{ color: '#fff' }}>{api.seenN}</Text> / {api.limit}
             </>
           )}

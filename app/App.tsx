@@ -188,11 +188,8 @@ function Main() {
   const lost = !cols[ri] || (idx[cols[ri].id] ?? 0) >= cols[ri].cards.length;
   if (lost && (ri !== 0 || Object.keys(idx).length)) { setRi(0); setIdx({}); }
   const [seen, setSeen] = useState<Set<string>>(() => new Set());
-  // Le quota du lecteur ne compte pas TITRES : tout le monde les voit, Mon édition vient en plus.
-  const used = useMemo(() => {
-    const t = new Set(cols.find((c) => c.id === 'titres')?.cards.map((c) => c.id));
-    return [...seen].filter((id) => !t.has(id)).length;
-  }, [seen, cols]);
+  // Objectif du jour : toutes les infos lues, où qu'elles soient (TITRES, Mon édition, rubriques), une fois chacune.
+  const used = seen.size;
   // Infos lues aujourd'hui, gardées sur le téléphone : le quota ne repart pas à zéro quand on rouvre l'app.
   const restoreSeen = (quota: number) => {
     setLimit(quota);
@@ -458,8 +455,9 @@ function Main() {
       return n;
     });
 
-  const allRead = seen.size >= ALL_IDS.size;
-  const remaining = ALL_IDS.size - seen.size;
+  // Infos encore à lire dans le fil (les rubriques n'en montrent qu'un nombre fixe).
+  const remaining = useMemo(() => new Set(cols.flatMap((c) => c.cards.filter((x) => isArticle(x) && !seen.has(x.id)).map((x) => x.id))).size, [cols, seen]);
+  const allRead = remaining === 0;
 
   const canEnter = (c: Card) => {
     if (!isArticle(c) || seen.has(c.id)) return true;

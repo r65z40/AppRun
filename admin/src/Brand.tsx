@@ -490,7 +490,7 @@ function Legal({ get, save }: { get: (k: string) => string; save: Save }) {
 const RULES_DEF = {
   default_rubrics: ['france', 'monde', 'eco', 'tech'], default_quota: 24, quota_max: 60, next_edition: '6 h 00',
   emojis: ['❤️', '😂', '😮', '😢', '😡', '👏'], premium_benefits: ['Zéro pub dans votre fil', 'Le badge Premium à côté de votre pseudo', 'Vous soutenez {nom} directement'],
-  edition_refresh_min: 10, live_refresh_min: 3, past_days_free: 1, show_matters: 1, titres_count: 10,
+  edition_refresh_min: 10, live_refresh_min: 3, past_days_free: 1, show_matters: 1, titres_count: 10, rubric_count: 8,
 };
 type Rules = typeof RULES_DEF;
 const HOURS = Array.from({ length: 24 }, (_, i) => { const m = 240 + i * 15; return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; });
@@ -527,8 +527,9 @@ function Rules({ raw, save }: { raw: string; save: Save }) {
             })}
           </div>
         </div>
-        {pick('titres_count', 'Infos dans TITRES', 'Les infos les plus importantes du moment, tous domaines, les mêmes pour tout le monde. L’app s’ouvre sur TITRES ; elles ne comptent pas dans les infos par jour du lecteur, et Mon édition ne les répète pas.', opts([8, 9, 10, 11, 12], ' infos'))}
-        {pick('default_quota', 'Infos par jour proposées', 'Valeur de départ de la roue « Combien d’infos par jour ? » (Mon édition, en plus de TITRES).', opts(Array.from({ length: 25 }, (_, i) => (i + 1) * 4).filter((n) => n <= r.quota_max), ' infos'))}
+        {pick('titres_count', 'Infos dans TITRES', 'Les infos les plus importantes du moment, tous domaines, les mêmes pour tout le monde. L’app s’ouvre sur TITRES ; Mon édition ne les répète pas.', opts([8, 9, 10, 11, 12], ' infos'))}
+        {pick('rubric_count', 'Infos dans chaque rubrique', 'Le même nombre d’infos dans chaque rubrique (France, Monde…), les plus importantes d’abord.', [['0', 'Toutes'], ...opts([4, 5, 6, 8, 10, 12, 15, 20], ' infos')])}
+        {pick('default_quota', 'Infos par jour proposées', 'Valeur de départ de la roue « Combien d’infos par jour ? ». C’est l’objectif du lecteur : chaque info lue, où qu’elle soit (TITRES, Mon édition, rubriques), fait avancer le compteur ; au bout, l’écran de fin de journée.', opts(Array.from({ length: 25 }, (_, i) => (i + 1) * 4).filter((n) => n <= r.quota_max), ' infos'))}
         {pick('quota_max', 'Maximum de la roue', 'Le lecteur choisit de 4 en 4 jusqu’à ce nombre.', opts([16, 24, 32, 40, 48, 60, 80, 100], ' infos'))}
       </section>
       <p className="muted small">La fréquence des pubs se règle maintenant dans la page Publicité.</p>
