@@ -161,6 +161,8 @@ export interface Api {
   readerDetail(id: string): Promise<ReaderDetail>;
   exportReader(id: string): Promise<unknown>;
   resetPseudo(id: string): Promise<string>;
+  /** Le membre peut de nouveau changer de pseudo tout de suite (sinon : une fois toutes les 6 semaines). */
+  unlockPseudo(id: string): Promise<void>;
   /** Avertissement écrit, montré au membre à sa prochaine ouverture de l'app (et noté au journal). */
   warn(id: string, message: string): Promise<void>;
   notes(id: string): Promise<MemberNote[]>;
@@ -344,6 +346,7 @@ function supabaseApi(sb: SupabaseClient): Api {
     readerDetail: async (id) => ok(await sb.rpc('admin_user_detail', { uid: id })) as ReaderDetail,
     exportReader: async (id) => ok(await sb.rpc('admin_user_export', { uid: id })),
     resetPseudo: async (id) => ok(await sb.rpc('reset_pseudo', { uid: id })) as string,
+    async unlockPseudo(id) { ok(await sb.rpc('unlock_pseudo', { uid: id })); },
     async warn(id, message) { ok(await sb.rpc('warn_user', { uid: id, msg: message })); },
     notes: async (id) => ok(await sb.from('member_notes').select('id, note, created_at, author:profiles!member_notes_author_fkey(pseudo)').eq('user_id', id).order('created_at', { ascending: false })) as unknown as MemberNote[],
     async addNote(id, note) { ok(await sb.from('member_notes').insert({ user_id: id, note: note.trim() })); },

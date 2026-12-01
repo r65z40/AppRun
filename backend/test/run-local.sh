@@ -50,6 +50,14 @@ psql "$DB" -tAc "select case when (select seen_at from warnings limit 1) is not 
   then 'OK  avertissement lu et noté au journal, commentaires coupés sans limite' else 'ÉCHEC  avertissement lu / commentaires coupés' end"
 psql "$DB" -qc "begin" -c "update articles set status = 'published' where id = (select id from articles limit 1)" -c "insert into comments (article_id, user_id, text) select id, '00000000-0000-0000-0000-000000000004', 'test' from articles where status = 'published' limit 1" -c "rollback" 2>&1 | grep -q "ne peut plus commenter" && echo "OK  commentaire refusé quand les commentaires sont coupés" || echo "ÉCHEC  commentaires coupés"
 
+echo "--- Pseudo : un changement toutes les 6 semaines, le premier libre"
+U=00000000-0000-0000-0000-000000000005
+psql "$DB" -qtA -o /dev/null -c "begin; set local request.jwt.claim.sub = '$U'; update profiles set pseudo = 'premier_essai' where id = '$U'; commit;"
+{ psql "$DB" -qtA -c "begin; set local request.jwt.claim.sub = '$U'; update profiles set pseudo = 'second_essai' where id = '$U'; commit;" 2>&1 || true; } | grep -q "pourrez changer de pseudo" && echo "OK  deuxième changement refusé avant 6 semaines" || echo "ÉCHEC  limite du pseudo"
+psql "$DB" -qtA -o /dev/null -c "begin; select set_config('request.jwt.claim.sub', (select id::text from profiles where role = 'admin' limit 1), true); select unlock_pseudo('$U'); commit;" \
+  -c "begin; set local request.jwt.claim.sub = '$U'; update profiles set pseudo = 'second_essai' where id = '$U'; commit;"
+psql "$DB" -tAc "select case when pseudo = 'second_essai' then 'OK  changement débloqué par l''équipe' else 'ÉCHEC  déblocage du pseudo' end from profiles where id = '$U'"
+
 echo "--- Installation automatique sur une base vide"
 psql "$ADMIN" -qc "drop database if exists titre_vide" -c "create database titre_vide"
 VIDE=${DB/titre_test/titre_vide}

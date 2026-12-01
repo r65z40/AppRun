@@ -1548,6 +1548,7 @@ function ReaderSheet({ p, act }: { p: Reader; act: (f: () => Promise<unknown>, m
         </> : null}
         {p.banned ? <button className="btn sm" onClick={() => run(() => api.setBanned(p.id, false), 'Bannissement levé')}>Débannir</button> : null}
         {p.pseudo ? <button className="btn ghost sm" onClick={() => confirm(`Remplacer le pseudo « ${p.pseudo} » par un pseudo neutre ?`) && run(() => api.resetPseudo(p.id), 'Pseudo réinitialisé')}>Réinitialiser le pseudo</button> : null}
+        {p.pseudo ? <button className="btn ghost sm" title="Un membre change de pseudo une fois toutes les 6 semaines" onClick={() => run(() => api.unlockPseudo(p.id), 'Il peut de nouveau changer de pseudo')}>Débloquer le changement de pseudo</button> : null}
         <button className="btn ghost sm" onClick={() => run(download, 'Données exportées')}>Exporter ses données</button>
         {p.role !== 'admin' ? <button className="btn ghost sm" onClick={() => confirm(`Supprimer définitivement le compte ${p.pseudo ?? p.email} et tout ce qu'il a écrit ?`) && act(() => api.deleteUser(p.id), 'Compte supprimé')}>Supprimer</button> : null}
       </div>

@@ -227,6 +227,7 @@ export function demoApi(): Api {
     }),
     exportReader: (id) => wait({ exporte_le: new Date().toISOString(), compte: readers.find((p) => p.id === id) ?? { id }, commentaires: comments.filter((c) => c.user_id === id).map((c) => ({ texte: c.text, le: c.created_at })) }),
     async warn() {},
+    async unlockPseudo() {},
     notes: (id) => wait(notes[id] ?? []),
     async addNote(id, note) { notes[id] = [{ id: `n${Date.now()}`, note: note.trim(), created_at: new Date().toISOString(), author: { pseudo: 'fen' } }, ...(notes[id] ?? [])]; },
     async deleteNote(noteId) { for (const k in notes) notes[k] = notes[k].filter((n) => n.id !== noteId); },
