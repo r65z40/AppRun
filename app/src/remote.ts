@@ -153,12 +153,15 @@ export async function loadArticle(id: string): Promise<Article | null> {
   }
 }
 
-/** Jours des éditions passées terminées, de la plus récente à la plus ancienne (« 2026-11-23 »). */
+/** Jours des éditions passées, de la plus récente à la plus ancienne (« 2026-11-23 »). */
 export async function loadEditionDates(): Promise<string[]> {
   if (!remoteConfigured) return [];
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), 4000);
   try {
+    // Jours ayant au moins une info en ligne (migration 0042) ; base pas encore à jour : les éditions terminées.
+    const r = await fetch(`${URL}/rest/v1/rpc/edition_dates`, { method: 'POST', headers: { ...headers(), 'Content-Type': 'application/json' }, body: '{}', signal: ctl.signal });
+    if (r.ok) return await r.json();
     const rows = await get<{ date: string }[]>('editions?select=date&status=eq.published&order=date.desc&limit=365', ctl.signal);
     return rows.map((r) => r.date);
   } catch {

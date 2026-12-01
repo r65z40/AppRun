@@ -486,7 +486,7 @@ function Legal({ get, save }: { get: (k: string) => string; save: Save }) {
 const RULES_DEF = {
   default_rubrics: ['france', 'monde', 'eco', 'tech'], default_quota: 24, quota_max: 60, next_edition: '6 h 00',
   emojis: ['❤️', '😂', '😮', '😢', '😡', '👏'], premium_benefits: ['Zéro pub dans votre fil', 'Le badge Premium à côté de votre pseudo', 'Vous soutenez {nom} directement'],
-  edition_refresh_min: 10, live_refresh_min: 3, past_days_free: 2, show_matters: 1,
+  edition_refresh_min: 10, live_refresh_min: 3, past_days_free: 1, show_matters: 1,
 };
 type Rules = typeof RULES_DEF;
 const HOURS = Array.from({ length: 24 }, (_, i) => { const m = 240 + i * 15; return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`; });
