@@ -77,6 +77,8 @@ export type Comment = {
   premium?: boolean;
   /** Badges de l'auteur (vides s'il les cache). */
   badges?: Badge[];
+  /** Réponse : id du commentaire d'origine (un seul niveau). */
+  parent?: string;
 };
 
 /** Reconnaissance d'un lecteur (réglée dans le back office, Lecteurs > Reconnaissance). */

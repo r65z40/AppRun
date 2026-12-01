@@ -426,6 +426,24 @@ select :'ok1'::boolean and suspended_until > now() + interval '6 days' and ban_r
 \echo ÉCHEC  suspension automatique
 \endif
 
+-- Réponses : un seul niveau (une réponse à une réponse va sous le commentaire d'origine) ; un compte suspendu ne répond pas.
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+insert into comments (article_id, user_id, text, parent_id) values (:'aid', '00000000-0000-0000-0000-000000000001', 'Réponse 1', :'lcid');
+insert into comments (article_id, user_id, text, parent_id) select :'aid', '00000000-0000-0000-0000-000000000001', 'Réponse 2', id from comments where text = 'Réponse 1';
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000006';
+\set ON_ERROR_STOP off
+insert into comments (article_id, user_id, text, parent_id) values (:'aid', '00000000-0000-0000-0000-000000000006', 'Réponse suspendue', :'lcid');
+\set ON_ERROR_STOP on
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
+select count(*) = 2 and bool_and(parent_id = :'lcid') as ok from article_comments(:'aid') where text like 'Réponse%' \gset
+reset role;
+\if :ok
+\echo OK  réponses sur un seul niveau, refusées à un compte suspendu
+\else
+\echo ÉCHEC  réponses aux commentaires
+\endif
+
 -- Suspension manuelle et levée par la modération, refusée sur un membre de l'équipe.
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000005';
