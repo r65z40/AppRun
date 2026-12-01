@@ -37,6 +37,7 @@ VIDE=${DB/titre_test/titre_vide}
 psql "$VIDE" -v ON_ERROR_STOP=1 -q -f test/supabase-stub.sql
 DATABASE_URL="$VIDE" npx tsx src/install.ts
 DATABASE_URL="$VIDE" npx tsx src/install.ts
+psql "$VIDE" -qc "delete from app_settings where key in ('FLASH_ENABLED', 'LIVE_UPDATES')" # rallumés pour les tests (voir 0042)
 N=$(ls supabase/migrations/*.sql | wc -l)
 psql "$VIDE" -tAc "select case when count(*) = $N + 1 then 'OK  base vide installée toute seule ($N migrations + sources)' else 'ÉCHEC  installation automatique' end from _titre_migrations"
 psql "$VIDE" -tAc "select case when count(*) >= 10 then 'OK  sources de départ présentes' else 'ÉCHEC  sources absentes' end from sources"
