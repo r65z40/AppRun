@@ -1591,15 +1591,16 @@ function MemberNotes({ id }: { id: string }) {
 /* ---------------- Journal (admins) ---------------- */
 function AuditPage() {
   const [list, setList] = useState<AuditEntry[] | null>(null);
-  const [who, setWho] = useState<'all' | 'ia' | 'team'>('all');
+  const [who, setWho] = useState<'all' | 'ia' | 'team' | 'app'>('all');
   useEffect(() => { api.audit().then(setList).catch(() => setList([])); }, []);
   const when = (iso: string) => new Date(iso).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-  const shown = (list ?? []).filter((e) => who === 'all' || (who === 'ia') === (e.who === 'IA / moteur'));
+  const kind = (e: AuditEntry) => (e.who === 'App' ? 'app' : e.who === 'IA / moteur' ? 'ia' : 'team');
+  const shown = (list ?? []).filter((e) => who === 'all' || who === kind(e));
   return (
     <>
-      <header className="head"><div><div className="eyebrow">Journal</div><h1>Qui a fait quoi</h1><p className="muted">Chaque décision importante de l'IA et de l'équipe : publications, commentaires masqués ou rétablis, bannissements, changements de rôle et de réglages.</p></div></header>
+      <header className="head"><div><div className="eyebrow">Journal</div><h1>Qui a fait quoi</h1><p className="muted">Chaque décision importante de l'IA et de l'équipe : publications, commentaires masqués ou rétablis, bannissements, changements de rôle et de réglages. Et les erreurs imprévues de l'app chez les lecteurs.</p></div></header>
       <div className="tabs">
-        {([['all', 'Tout'], ['ia', 'IA'], ['team', 'Équipe']] as const).map(([k, l]) => <button key={k} className={who === k ? 'on' : ''} onClick={() => setWho(k)}>{l}</button>)}
+        {([['all', 'Tout'], ['ia', 'IA'], ['team', 'Équipe'], ['app', "Erreurs de l'app"]] as const).map(([k, l]) => <button key={k} className={who === k ? 'on' : ''} onClick={() => setWho(k)}>{l}</button>)}
       </div>
       {!list ? <p className="muted">Chargement…</p> : !shown.length ? <p className="muted empty">Rien pour l'instant.</p> : (
         <table className="table">

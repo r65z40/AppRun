@@ -483,3 +483,15 @@ select :'ok1'::boolean and :'ok2'::boolean and :'ok3'::boolean
 \else
 \echo ÉCHEC  fiche ou filtres des lecteurs
 \endif
+
+-- Erreurs de l'app (0046) : enregistrées sans compte, visibles dans le Journal, au plus 100 par heure.
+set role anon;
+select app_error('Test plantage', 'pile', 'ios 18') from generate_series(1, 105);
+reset role;
+select (select count(*) from audit_log where action = 'Erreur dans l''app') = 100
+   and (select target from audit_log where action = 'Erreur dans l''app' limit 1) = 'ios 18' as ok \gset
+\if :ok
+\echo OK  erreurs de l’app enregistrées et limitées
+\else
+\echo ÉCHEC  erreurs de l’app
+\endif
