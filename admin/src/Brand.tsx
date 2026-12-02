@@ -29,6 +29,11 @@ const TEXTS: [string, string, string, number][] = [
   ['titres_intro_text', 'TITRES, premier affichage : phrase', 'Les infos les plus importantes du moment, tous domaines confondus, les mêmes pour tout le monde. Pas besoin de passer d’une rubrique à l’autre : ici, vous savez ce qui compte.', 300],
   ['edition_intro_title', 'Mon édition, premier affichage : titre', 'Mon édition, rien que pour vous.', 60],
   ['edition_intro_text', 'Mon édition, premier affichage : phrase', 'Des infos choisies selon vos rubriques et ce que vous lisez, sans répéter celles de TITRES. Elle apprend de vos likes au fil des jours.', 300],
+  ['gift_button', 'Offrir une info : bouton sous l’info', 'Offrir cette info à un ami', 40],
+  ['gift_share', 'Offrir une info : message envoyé ({nom}, {lien})', 'Je vous offre cette info sur {nom}, à lire sans compte : {lien}', 200],
+  ['gift_from', 'Offrir une info : en tête chez l’ami ({pseudo})', '{pseudo} vous offre cette info', 60],
+  ['gift_cta_text', 'Offrir une info : phrase sous l’info chez l’ami', 'L’actu qui compte, ultra résumée, en quelques minutes par jour.', 200],
+  ['gift_cta', 'Offrir une info : bouton chez l’ami ({nom})', 'Découvrir {nom} gratuitement', 40],
 ];
 const RECAP_DEF = { enabled: true, day: 0, time: '18 h 00', count: 10, title: 'Votre semaine en {n} infos', body: 'Les {n} infos de la semaine à ne pas rater.' };
 const NOTIF_DEF = { enabled: true, default_time: '7 h 30', title: 'Votre édition est prête', body: '{n} infos pour être à jour, en quelques minutes.', recap: RECAP_DEF };

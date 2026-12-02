@@ -1,11 +1,15 @@
 // Parrainage, dans Mon compte : mon lien d'invitation à partager, mes amis validés, le prochain badge (Ambassadeur),
 // et, juste après l'inscription, le code d'un ami à taper. Tout se règle dans le back office (Lecteurs > Parrainage).
+// Plus bas : offrir une info à un ami (petit mot + lien vers la version web, lisible sans compte, avec mon code).
 import React, { useEffect, useState } from 'react';
 import { Platform, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { C, F, alpha } from './theme';
 import { GradButton, SoftButton, st } from './ui';
 import { feel } from './feel';
-import { claimReferral, myReferral, referralLink, UserError, type Referral } from './account';
+import { claimReferral, currentMe, myReferral, referralLink, UserError, type Referral } from './account';
+import { BRAND, TEXTS } from './brand';
+import { remoteConfigured } from './remote';
+import type { Article } from './types';
 
 const plural = (n: number, w: string) => `${n} ${w}${n > 1 ? 's' : ''}`;
 
@@ -20,17 +24,7 @@ export function Invite({ onToast }: { onToast: (m: string) => void }) {
 
   const link = referralLink(r);
   const message = (r.share_text || '{lien}').replace(/\{lien\}/g, link).replace(/\{code\}/g, r.code);
-  const share = async () => {
-    feel('light');
-    try {
-      if (Platform.OS === 'web' && !(globalThis.navigator as Navigator | undefined)?.share) throw new Error('pas de partage');
-      await Share.share(Platform.OS === 'ios' ? { message: message.replace(link, '').trim(), url: link } : { message });
-    } catch {
-      // Ordinateur sans partage : on copie le lien.
-      try { await globalThis.navigator?.clipboard?.writeText(message); onToast('Message et lien copiés : collez-les à vos amis.'); }
-      catch { onToast(`Votre lien : ${link}`); }
-    }
-  };
+  const share = () => { feel('light'); sendLink(message, link, onToast); };
   const claim = async () => {
     setErr(null);
     setBusy(true);
@@ -82,6 +76,84 @@ export function Invite({ onToast }: { onToast: (m: string) => void }) {
   );
 }
 
+/** Menu de partage du téléphone ; sur ordinateur sans partage, le message est copié. */
+async function sendLink(message: string, link: string, onToast: (m: string) => void) {
+  try {
+    if (Platform.OS === 'web' && !(globalThis.navigator as Navigator | undefined)?.share) throw new Error('pas de partage');
+    await Share.share(Platform.OS === 'ios' ? { message: message.replace(link, '').trim(), url: link } : { message });
+  } catch {
+    try { await globalThis.navigator?.clipboard?.writeText(message); onToast('Message et lien copiés : collez-les à vos amis.'); }
+    catch { onToast(`Votre lien : ${link}`); }
+  }
+}
+
+/* ---------- Offrir une info à un ami ---------- */
+export type Gift = { id: string; mot: string; de: string };
+const fill = (t: string, v: Record<string, string>) => t.replace(/\{(\w+)\}/g, (m, k) => v[k] ?? m);
+
+/** Sous l'info : un petit mot (facultatif), puis le lien part. Jamais pour un sujet sensible. */
+export function GiftRow({ a, onToast, onSent }: { a: Article; onToast: (m: string) => void; onSent: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [mot, setMot] = useState('');
+  if (a.sensitive || !remoteConfigured) return null;
+  const send = async () => {
+    feel('light');
+    const me = currentMe();
+    const r = me ? await myReferral() : null;
+    const base = (process.env.EXPO_PUBLIC_WEB_URL || (Platform.OS === 'web' && typeof location !== 'undefined' ? location.origin + location.pathname : '')).replace(/\/?$/, '/');
+    const q = { offre: a.id, de: me?.pseudo ?? '', mot: mot.trim(), parrain: r?.enabled ? r.code ?? '' : '' };
+    const link = base + '?' + Object.entries(q).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+    const message = [mot.trim(), fill(TEXTS.gift_share, { nom: BRAND.name, lien: link })].filter(Boolean).join('\n\n');
+    await sendLink(message, link, onToast);
+    onSent();
+    setOpen(false); setMot('');
+  };
+  return (
+    <View style={{ gap: 10, marginBottom: 26 }}>
+      {open ? (
+        <>
+          <TextInput value={mot} onChangeText={setMot} style={[s.input, s.mot]} maxLength={MOT_MAX} multiline placeholder="Un petit mot (facultatif)"
+            placeholderTextColor={C.text3} accessibilityLabel="Petit mot pour votre ami" />
+          <GradButton label="Envoyer" onPress={send} />
+        </>
+      ) : <SoftButton label={`🎁 ${TEXTS.gift_button}`} onPress={() => { feel('light'); setOpen(true); }} />}
+    </View>
+  );
+}
+const MOT_MAX = 200;
+
+/** Lien d'une info offerte (version web, …?offre=ID&de=…&mot=…), lu une fois à l'ouverture puis retiré de l'adresse. */
+export function takeGift(): Gift | null {
+  if (Platform.OS !== 'web' || typeof location === 'undefined') return null;
+  const u = new globalThis.URL(location.href);
+  const id = u.searchParams.get('offre') ?? '';
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const gift = { id, mot: (u.searchParams.get('mot') ?? '').slice(0, MOT_MAX), de: (u.searchParams.get('de') ?? '').slice(0, 30) };
+  ['offre', 'mot', 'de'].forEach((k) => u.searchParams.delete(k));
+  history.replaceState(null, '', u.toString());
+  return gift;
+}
+
+/** En tête de l'info offerte : qui l'offre et son petit mot. */
+export function GiftNote({ g }: { g: Gift }) {
+  return (
+    <View style={[s.card, { marginBottom: 26, gap: 8 }]}>
+      <Text style={s.codeLbl}>🎁 {fill(TEXTS.gift_from, { pseudo: g.de || 'Un ami' })}</Text>
+      {g.mot ? <Text style={s.p}>« {g.mot} »</Text> : null}
+    </View>
+  );
+}
+
+/** Sous l'info offerte : l'invitation à découvrir l'app (le code du parrain est déjà gardé). */
+export function GiftCta({ onGo }: { onGo: () => void }) {
+  return (
+    <View style={[s.card, { marginBottom: 26 }]}>
+      <Text style={s.p}>{TEXTS.gift_cta_text}</Text>
+      <GradButton label={fill(TEXTS.gift_cta, { nom: BRAND.name })} onPress={onGo} />
+    </View>
+  );
+}
+
 function Stat({ n, label }: { n: number; label: string }) {
   return (
     <View style={{ flex: 1 }}>
@@ -103,5 +175,6 @@ const s = StyleSheet.create({
   bar: { height: 6, borderRadius: 3, backgroundColor: C.surface2, overflow: 'hidden' },
   fill: { height: 6, borderRadius: 3 },
   input: { height: 50, borderRadius: 15, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, color: '#fff', fontFamily: F.semi, fontSize: 16, letterSpacing: 2, paddingHorizontal: 14 },
+  mot: { height: 90, letterSpacing: 0, fontFamily: F.regular, fontSize: 15, paddingTop: 12, textAlignVertical: 'top' },
   err: { color: C.coral, fontFamily: F.semi, fontSize: 14, lineHeight: 20 },
 });

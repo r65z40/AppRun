@@ -72,7 +72,7 @@ export function Sheet({ open, onClose, H, children, bg, header, full }: {
   );
 }
 
-export function SummarySheet({ a, open, onClose, H, reaction, onReact, onComments, commentCount, emojiMode, onSignal, extra }: {
+export function SummarySheet({ a, open, onClose, H, reaction, onReact, onComments, commentCount, emojiMode, onSignal, extra, lead }: {
   a: Article | null; open: boolean; onClose: () => void; H: number; reaction: number; onReact: (v: 1 | -1) => void; onComments: () => void; commentCount: number;
   /** Commentaires remplacés par les emoji : pas de bouton commentaires. */
   emojiMode?: boolean;
@@ -80,6 +80,8 @@ export function SummarySheet({ a, open, onClose, H, reaction, onReact, onComment
   onSignal: (k: 'summary_end' | 'click') => void;
   /** Au-dessus des sources : « Suivre ce sujet ». */
   extra?: React.ReactNode;
+  /** En tête du texte : le petit mot d'un ami qui offre l'info. */
+  lead?: React.ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   const heads = ['Contexte', 'Ce qui change', 'Et après'];
@@ -139,6 +141,7 @@ export function SummarySheet({ a, open, onClose, H, reaction, onReact, onComment
               </View>
             </View>
             <View style={{ paddingHorizontal: 30, paddingTop: 22, paddingBottom: 30, flexGrow: 1, backgroundColor: C.night }}>
+            {lead}
             {summaryOf(a).map((t, i) => (
               <View key={i} style={{ marginBottom: 26 }}>
                 <Text style={styles.blkH}>{heads[i].toUpperCase()}</Text>
