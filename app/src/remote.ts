@@ -5,6 +5,7 @@ import { C } from './theme';
 import type { Article, Flash, Rubric } from './types';
 import { dayLabel, isoDay } from './dates';
 import { RECAP } from './brand';
+import { readOffline, saveOffline } from './offline';
 
 const URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
@@ -126,9 +127,18 @@ export async function loadEdition(day: string | null = null, timeoutMs = 4000): 
     const grads = [[C.violet, C.blue, C.pink, C.night2], [C.blue, C.violet, C.sky, C.night3]];
     next.forEach((r, i) => r.items.forEach((a) => { if (!a.photo) a.grad = grads[i % 2]; }));
     RUBRICS.splice(0, RUBRICS.length, ...next);
+    if (!day) saveOffline(JSON.stringify({ date, rubs, next }));
     return date;
   } catch {
-    return null;
+    // Sans réseau : la dernière édition reçue plutôt que le contenu de démo.
+    if (day) return null;
+    try {
+      const o = JSON.parse((await readOffline()) ?? 'null') as { date: string; rubs: typeof RUBRIC_LIST; next: Rubric[] } | null;
+      if (!o) return null;
+      RUBRIC_LIST.splice(0, RUBRIC_LIST.length, ...o.rubs);
+      RUBRICS.splice(0, RUBRICS.length, ...o.next);
+      return o.date;
+    } catch { return null; }
   } finally {
     clearTimeout(t);
   }

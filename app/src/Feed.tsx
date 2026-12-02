@@ -245,6 +245,10 @@ export function Feed(p: FeedApi & { W: number; H: number }) {
     },
   });
 
+  // Seules la carte affichée et ses voisines (le geste n'avance que d'une à la fois) sont préparées :
+  // avant, toutes les photos floutées de toutes les rubriques restaient en mémoire (fluidité, plantages iPhone).
+  const near = (ci: number, k: number) => Math.abs(ci - p.ri) <= 1 && Math.abs(k - (p.idx[cols[ci].id] ?? 0)) <= 1;
+
   const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: colX.value }] }));
 
   return (
@@ -256,14 +260,14 @@ export function Feed(p: FeedApi & { W: number; H: number }) {
           {/* Couche des photos : toutes sous tous les textes, pour un fondu propre */}
           {cols.slice(0, MAX_COLS).map((col, ci) => (
             <ColumnStack key={'bg' + col.id} y={ys[ci]} W={W} H={H} ci={ci}>
-              {col.cards.map((c, k) => (
+              {col.cards.map((c, k) => near(ci, k) && (
                 <Background key={c.id} card={c} k={k} ci={ci} W={W} H={H} colX={colX} y={ys[ci]} tiltX={p.tiltX} tiltY={p.tiltY} parallax={p.parallax} />
               ))}
             </ColumnStack>
           ))}
           {cols.slice(0, MAX_COLS).map((col, ci) => (
             <ColumnStack key={'fg' + col.id} y={ys[ci]} W={W} H={H} ci={ci}>
-              {col.cards.map((c, k) => (
+              {col.cards.map((c, k) => near(ci, k) && (
                 <CardContent key={c.id} card={c} k={k} here={ci === p.ri && k === (p.idx[col.id] ?? 0)} step={stepY} W={W} H={H} tag={col.tags[c.id]} why={col.why?.[c.id]} api={p} bottom={insets.bottom} tiltX={p.tiltX} tiltY={p.tiltY} />
               ))}
             </ColumnStack>
@@ -285,10 +289,16 @@ function ColumnStack({ y, W, H, ci, children }: { y: SharedValue<number>; W: num
   );
 }
 
+/** Photo floutée : une version réduite (500 × 750 au lieu de 800 × 1200 ou plus) donne le même rendu, plus vite et avec moins de données. */
+const blurred = <T,>(src: T): T => {
+  const u = (src as { uri?: string } | null)?.uri;
+  return u && /images\.(pexels|unsplash)\.com/.test(u) ? ({ uri: u.replace(/([?&])(w|h)=\d+/g, (_, c, k) => `${c}${k}=${k === 'w' ? 500 : 750}`) } as T) : src;
+};
+
 function Background({ card, k, ci, W, H, colX, y, tiltX, tiltY, parallax }: {
   card: Card; k: number; ci: number; W: number; H: number; colX: SharedValue<number>; y: SharedValue<number>; tiltX: SharedValue<number>; tiltY: SharedValue<number>; parallax: boolean;
 }) {
-  const photo = isAd(card) ? (card.c.image_url ? { uri: card.c.image_url } : PHOTOS.livre) : isFlash(card) ? null : card.photo;
+  const photo = isAd(card) ? (card.c.image_url ? { uri: card.c.image_url } : PHOTOS.livre) : isFlash(card) ? null : blurred(card.photo);
   const grad = isArticle(card) ? card.grad : isFlash(card) ? FLASH_GRAD : null;
   const a = useAnimatedStyle(() => {
     const ox = ci * W + colX.value;
