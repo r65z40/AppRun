@@ -50,7 +50,7 @@ let comments: Comment[] = [
   ['Enfin une info claire, sans titre racoleur.', 'Camille_R', 'a1', 'visible'], ['Les sources en un tap, c’est vraiment pratique.', 'nico.dlt', 'a5', 'visible'],
   ['Encore une grève, ils exagèrent vraiment tous ces…', 'anonyme42', 'a1', 'visible'], ['Lu dans le métro en 30 secondes, parfait.', 'Inès', 'a4', 'visible'],
 ].map(([text, pseudo, article_id, status], i) => ({ id: `c${i}`, article_id: article_id!, user_id: `u${i}`, text: text!, status: status as Comment['status'], created_at: iso(i + 1), pseudo, article_title: articles.find((a) => a.id === article_id)?.title }));
-let reports: Report[] = [{ id: 'r1', comment_id: 'c2', reason: 'Propos agressifs', resolved: false, created_at: iso(1) }];
+let reports: Report[] = [{ id: 'r1', comment_id: 'c2', reason: 'Propos agressifs', resolved: false, created_at: iso(1) }, { id: 'r2', comment_id: 'c2', reason: null, resolved: false, created_at: iso(1) }, { id: 'r3', comment_id: 'c3', reason: null, resolved: false, created_at: iso(2) }];
 const notes: Record<string, MemberNote[]> = {};
 let profileReports: ProfileReport[] = [{ profile_id: 'u2', pseudo: 'anonyme42', n: 2, last: iso(2) }];
 let team: Profile[] = [
@@ -174,7 +174,10 @@ export function demoApi(): Api {
     rubrics: () => wait((rubricHints ??= Object.entries(RUBRICS).map(([id, name]) => ({ id, name, ai_hint: null })))),
     async saveRubricHint(id, ai_hint) { rubricHints = (rubricHints ?? []).map((r) => (r.id === id ? { ...r, ai_hint: ai_hint.trim() || null } : r)); },
     async saveSource(s) { sources = s.id ? sources.map((x) => (x.id === s.id ? { ...x, ...s } : x)) : [...sources, { id: `s${Date.now()}`, name: '', url: '', rubric_hint: null, active: true, last_fetch_at: null, last_error: null, ...s }]; },
-    reports: () => wait(reports.filter((r) => !r.resolved).map((r) => ({ ...r, comment: comments.find((c) => c.id === r.comment_id) }))),
+    reports: () => wait(reports.filter((r) => !r.resolved).map((r) => {
+      const comment = comments.find((c) => c.id === r.comment_id);
+      return { ...r, comment, author_hidden: comments.filter((c) => c.user_id === comment?.user_id && c.status === 'hidden').length };
+    })),
     async resolveReport(r, hide) { if (hide) comments = comments.map((c) => (c.id === r.comment_id ? { ...c, status: 'hidden' } : c)); reports = reports.map((x) => (x.comment_id === r.comment_id ? { ...x, resolved: true } : x)); },
     profileReports: () => wait(profileReports),
     async closeProfileReports(id) { profileReports = profileReports.filter((r) => r.profile_id !== id); },
