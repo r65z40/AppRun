@@ -1,6 +1,6 @@
 import { FLASHES, RUBRICS } from './content';
 import { pickAds } from './ads';
-import { RECOG, RULES } from './brand';
+import { AB, RECOG, RULES } from './brand';
 import type { Article, Badge, Column, Comment, Flash, Placement, ReaderCard, Tag } from './types';
 import type { Pick } from './algo';
 
@@ -43,6 +43,8 @@ export function buildColumns(active: string[], quota: number, premium: boolean, 
   const imp = (a: Article) => a.importance ?? 5;
   // TITRES : les infos les plus importantes, tous domaines, les mêmes pour tout le monde. Mon édition ne les répète pas.
   const titres = RUBRICS.flatMap((r) => r.items).sort((a, b) => Number(!!b.essential) - Number(!!a.essential) || imp(b) - imp(a)).slice(0, RULES.titres_count);
+  // Test A/B « ordre des cartes », version B : mêmes infos, les plus récentes en tête.
+  const ord = (cards: Article[]) => (AB.recentFirst ? [...cards].sort((a, b) => (b.at ?? '').localeCompare(a.at ?? '')) : cards);
   const all = RUBRICS.flatMap((r) => r.items).filter((a) => !titres.includes(a));
   if (picks) {
     const byId = new Map(all.map((a) => [a.id, a]));
@@ -64,18 +66,18 @@ export function buildColumns(active: string[], quota: number, premium: boolean, 
     dec.slice(0, quota - picked.length).forEach((a, i) => { picked.splice(mid + i, 0, a); tags[a.id] = 'dec'; why[a.id] = TAGS.dec.why(a); });
   }
 
-  const edCards: Column['cards'] = [...picked];
+  const edCards: Column['cards'] = ord(picked);
   const flashes: Column['cards'] = [...FLASHES].sort((a, b) => b.at.localeCompare(a.at));
   const withAds = (cards: Column['cards'], place: Placement, column: string) => (premium ? cards : insertAds(cards, place, column, active, adsPersonalized));
   return [
     { id: 'edition', name: 'Mon édition', cards: withAds(edCards, 'edition', 'edition'), tags, why },
     // TITRES : à droite de Mon édition, c'est là que l'app s'ouvre (HOME).
-    { id: 'titres', name: 'TITRES', cards: withAds(titres, 'edition', 'titres'), tags: {} },
+    { id: 'titres', name: 'TITRES', cards: withAds(ord(titres), 'edition', 'titres'), tags: {} },
     // Dernière minute : masquée tant qu'elle est coupée dans le back office (IA > Dernière minute).
     ...(RULES.flash && FLASHES.length ? [{ id: 'flash', name: 'Dernière minute', cards: withAds(flashes, 'flash', 'flash'), tags: {} }] : []),
-    ...act.map((r) => ({ id: r.id, name: r.name, cards: withAds(r.items.slice(0, RULES.rubric_count || undefined), 'rubrics', r.id), tags: {} })),
+    ...act.map((r) => ({ id: r.id, name: r.name, cards: withAds(ord(r.items.slice(0, RULES.rubric_count || undefined)), 'rubrics', r.id), tags: {} })),
     // Puis les rubriques non suivies : toujours accessibles en continuant à glisser.
-    ...others.map((r) => ({ id: r.id, name: r.name, cards: withAds(r.items.slice(0, RULES.rubric_count || undefined), 'rubrics', r.id), tags: {}, extra: true })),
+    ...others.map((r) => ({ id: r.id, name: r.name, cards: withAds(ord(r.items.slice(0, RULES.rubric_count || undefined)), 'rubrics', r.id), tags: {}, extra: true })),
   ];
 }
 

@@ -8,7 +8,7 @@ import { BadgesPage } from './Badges';
 import { ReferralPage } from './Referral';
 import { BrandPage } from './Brand';
 import { CostEstimate } from './Cost';
-import { api, AUDIENCES, LINK, type AppMessage, type Audience, ENGINE_URL, type AuditEntry, type Dashboard, type EngineStatus, type HealthLight, type SettingChange, type ModerationCost, type Reader, type ReaderDetail, type ReaderFilter, type TopArticle, type ReadingStats, FLASH_URL, SOURCES_URL, PHOTO_TAGS, RUBRICS, type RubricHint, type Article, type Comment, type Edition, type Fact, type EngineRun, type LaunchWhat, type Flash, type Setting, type Me, type MemberNote, type Profile, type ProfileReport, type Report, type Role, type Source, type SpendDay, type Status } from './data';
+import { api, AUDIENCES, LINK, type AppMessage, type Audience, ENGINE_URL, type AuditEntry, type Dashboard, type EngineStatus, type HealthLight, type SettingChange, type ModerationCost, type Reader, type ReaderDetail, type ReaderFilter, type TopArticle, type ReadingStats, type Retention, FLASH_URL, SOURCES_URL, PHOTO_TAGS, RUBRICS, type RubricHint, type Article, type Comment, type Edition, type Fact, type EngineRun, type LaunchWhat, type Flash, type Setting, type Me, type MemberNote, type Profile, type ProfileReport, type Report, type Role, type Source, type SpendDay, type Status } from './data';
 
 type Page = 'dashboard' | 'preview' | 'readers' | 'algo' | 'follow' | 'badges' | 'referral' | 'audit' | 'edition' | 'flash' | 'messages' | 'ai' | 'moderation' | 'ads' | 'premium' | 'team' | 'settings' | 'brand';
 // Menu : une page par ligne, avec son groupe. Un groupe sans page visible n'est pas affiché.
@@ -303,13 +303,14 @@ function DashboardPage({ go }: { go: (p: Page) => void }) {
   const [d, setD] = useState<Dashboard | null>(null);
   const [top, setTop] = useState<TopArticle[]>([]);
   const [rd, setRd] = useState<ReadingStats | null>(null);
+  const [ret, setRet] = useState<Retention | null>(null);
   const [mod, setMod] = useState<ModerationCost | null>(null);
   const [prem, setPrem] = useState<PremiumStats | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [eng, setEng] = useState<EngineStatus | null>(null);
   const [health, setHealth] = useState<HealthLight[] | null>(null);
   useEffect(() => {
-    const load = () => Promise.all([api.health().then(setHealth).catch(() => null), api.engineStatus().then(setEng).catch(() => null), api.dashboard().then(setD), api.topArticles().then(setTop), api.readingStats().then(setRd).catch(() => null), api.moderationCost().then(setMod), premiumApi.stats().then(setPrem).catch(() => null)]).catch((e) => setErr(e instanceof Error ? e.message : String(e)));
+    const load = () => Promise.all([api.health().then(setHealth).catch(() => null), api.engineStatus().then(setEng).catch(() => null), api.dashboard().then(setD), api.topArticles().then(setTop), api.readingStats().then(setRd).catch(() => null), api.retention().then(setRet).catch(() => null), api.moderationCost().then(setMod), premiumApi.stats().then(setPrem).catch(() => null)]).catch((e) => setErr(e instanceof Error ? e.message : String(e)));
     load();
     const t = setInterval(load, 60000);
     return () => clearInterval(t);
@@ -345,6 +346,31 @@ function DashboardPage({ go }: { go: (p: Page) => void }) {
         <Tile label="Likes, 7 jours" value={int(d.likes_7)} />
         <Tile label="Commentaires, 7 jours" value={int(d.comments_7)} sub={`${d.reports_open} signalement${d.reports_open > 1 ? 's' : ''} en attente · ${d.banned} banni${d.banned > 1 ? 's' : ''}`} />
       </div>
+      {ret ? (
+        <>
+          <h2>Fidélité des nouveaux lecteurs</h2>
+          <p className="muted small">Sur les appareils qui ont ouvert l'app pour la première fois ces 120 derniers jours : part de ceux qui l'ont rouverte le lendemain (J1), 7 jours après (J7) et 30 jours après (J30).</p>
+          <div className="tiles">
+            {(['j1', 'j7', 'j30'] as const).map((k) => <Tile key={k} label={`Revenus à ${k.toUpperCase()}`} value={pct(ret[k].back, ret[k].n)} sub={`${int(ret[k].back)} sur ${int(ret[k].n)} nouveaux lecteurs`} />)}
+          </div>
+          {ret.weeks.length ? (
+            <table className="table">
+              <thead><tr><th>Arrivés la semaine du</th><th>Nouveaux</th><th>J1</th><th>J7</th><th>J30</th></tr></thead>
+              <tbody>{ret.weeks.map((w) => <tr key={w.wk}><td>{new Date(w.wk + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</td><td>{int(w.n)}</td><td>{pct(w.b1, w.e1)}</td><td>{pct(w.b7, w.e7)}</td><td>{pct(w.b30, w.e30)}</td></tr>)}</tbody>
+            </table>
+          ) : null}
+          {ret.gone.some((g) => g.n) ? (
+            <>
+              <h3>Quand les lecteurs décrochent</h3>
+              <p className="muted small">Lecteurs partis (pas revenus depuis 14 jours) : nombre de jours où ils ont ouvert l'app avant de partir. Une grosse barre « 1 jour » = la première ouverture ne convainc pas.</p>
+              <div className="reach">{ret.gone.map((g) => {
+                const all = ret.gone.reduce((t, x) => t + x.n, 0);
+                return <div key={g.label} className="reach-row" style={{ gridTemplateColumns: '130px 1fr 48px' }}><span>{g.label}</span><div><i style={{ width: `${(g.n / all) * 100}%` }} /></div><b>{pct(g.n, all)}</b></div>;
+              })}</div>
+            </>
+          ) : null}
+        </>
+      ) : null}
       <h2>Ce qui fait réagir cette semaine</h2>
       {top.length ? (
         <table className="table">
@@ -1335,6 +1361,18 @@ function RubricHintsPanel({ say }: { say: (m: string) => void }) {
 const muted = (iso: string) => (iso === 'infinity' ? 'Commentaires coupés' : `Suspendu jusqu'au ${until(iso)}`);
 const until = (iso: string) => new Date(iso).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+/** Gravité sans IA : chaque signalement compte 2, chaque commentaire de l'auteur déjà masqué en 30 jours compte 3. */
+const gravity = (rs: Report[]) => rs.length * 2 + (rs[0].author_hidden ?? 0) * 3;
+const GRAVITY: [number, string, string][] = [[7, 'Urgent', 'rejected'], [4, 'À voir vite', 'ready'], [0, 'Léger', '']];
+/** Réponses types : un tap masque le commentaire, classe le signalement et prévient l'auteur à sa prochaine ouverture. */
+const REPLIES: { label: string; msg: string; suspend?: boolean }[] = [
+  { label: 'Insulte', msg: 'Commentaire masqué : les insultes et attaques personnelles ne sont pas acceptées.' },
+  { label: 'Haine', msg: 'Commentaire masqué : les propos haineux ou discriminatoires ne sont pas acceptés. Commentaires suspendus 7 jours.', suspend: true },
+  { label: 'Spam ou pub', msg: 'Commentaire masqué : la publicité et les messages répétés ne sont pas acceptés.' },
+  { label: 'Hors sujet', msg: "Commentaire masqué : les commentaires doivent parler de l'info." },
+  { label: 'Fausse info', msg: 'Commentaire masqué : il contenait une information fausse ou trompeuse.' },
+];
+
 function ModerationPage({ say }: { say: (m: string) => void }) {
   const [reports, setReports] = useState<Report[]>([]);
   const [profiles, setProfiles] = useState<ProfileReport[]>([]);
@@ -1366,11 +1404,19 @@ function ModerationPage({ say }: { say: (m: string) => void }) {
   const grouped = useMemo(() => {
     const m = new Map<string, Report[]>();
     reports.forEach((r) => m.set(r.comment_id, [...(m.get(r.comment_id) ?? []), r]));
-    return [...m.values()];
+    return [...m.values()].sort((a, b) => gravity(b) - gravity(a));
   }, [reports]);
+  const reply = (rs: Report[], r: (typeof REPLIES)[number]) => {
+    const c = rs[0].comment;
+    act(async () => {
+      await api.resolveReport(rs[0], true);
+      if (c) await api.warn(c.user_id, r.msg);
+      if (c && r.suspend) await api.suspend(c.user_id, 7, r.label);
+    }, `Masqué · ${r.label}`);
+  };
   return (
     <>
-      <header className="head"><div><div className="eyebrow">Modération</div><h1>Commentaires</h1><p className="muted">70 caractères maximum, signalables par les lecteurs. Les insultes sont refusées automatiquement (liste modifiable dans Réglages). Un commentaire masqué disparaît de l'app ; un lecteur suspendu ne commente plus pendant quelques jours ; un lecteur banni, plus jamais.</p></div></header>
+      <header className="head"><div><div className="eyebrow">Modération</div><h1>Commentaires</h1><p className="muted">Les signalements sont rangés du plus grave au plus léger (nombre de signalements et commentaires de l'auteur déjà masqués). 70 caractères maximum, signalables par les lecteurs. Les insultes sont refusées automatiquement (liste modifiable dans Réglages). Un commentaire masqué disparaît de l'app ; un lecteur suspendu ne commente plus pendant quelques jours ; un lecteur banni, plus jamais.</p></div></header>
       <div className="tabs">
         <button className={tab === 'reports' ? 'on' : ''} onClick={() => setTab('reports')}>Signalements <b>{grouped.length}</b></button>
         <button className={tab === 'profiles' ? 'on' : ''} onClick={() => setTab('profiles')}>Profils signalés <b>{profiles.length}</b></button>
@@ -1380,12 +1426,16 @@ function ModerationPage({ say }: { say: (m: string) => void }) {
       {tab === 'reports' ? (
         grouped.length ? grouped.map((rs) => {
           const c = rs[0].comment;
+          const [, level, tone] = GRAVITY.find(([min]) => gravity(rs) >= min)!;
+          const past = rs[0].author_hidden ?? 0;
           return (
             <article key={rs[0].comment_id} className="card">
               <div className="body">
-                <div className="line"><span className="pill rejected">{rs.length} signalement{rs.length > 1 ? 's' : ''}</span><span className="muted small">{rs.map((r) => r.reason).filter(Boolean).join(' · ')}</span></div>
+                <div className="line"><span className={`pill ${tone}`}>{level}</span><span className="muted small">{rs.length} signalement{rs.length > 1 ? 's' : ''}{past ? ` · ${past} commentaire${past > 1 ? 's' : ''} déjà masqué${past > 1 ? 's' : ''} en 30 jours` : ''}{rs.some((r) => r.reason) ? ` · ${rs.map((r) => r.reason).filter(Boolean).join(' · ')}` : ''}</span></div>
                 <h3>« {c?.text ?? 'Commentaire supprimé'} »</h3>
                 <p className="muted small">{c?.pseudo ?? 'anonyme'} · sur « {c?.article_title ?? '…'} » · {ago(c?.created_at ?? null)}</p>
+                <div className="line"><span className="muted small">Masquer et prévenir l'auteur :</span>
+                  {REPLIES.map((r) => <button key={r.label} className="btn sm" title={r.msg} onClick={() => reply(rs, r)}>{r.label}</button>)}</div>
               </div>
               <div className="btns">
                 <button className="btn primary sm" onClick={async () => { await api.resolveReport(rs[0], true); load(); say('Commentaire masqué'); }}>Masquer</button>

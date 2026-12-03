@@ -47,7 +47,9 @@ export type Comment = { id: string; article_id: string; user_id: string; text: s
 export type ProfileReport = { profile_id: string; pseudo: string | null; n: number; last: string };
 /** Note interne sur un membre, visible seulement par l'équipe. */
 export type MemberNote = { id: string; note: string; created_at: string; author: { pseudo: string | null } | null };
-export type Report = { id: string; comment_id: string; reason: string | null; resolved: boolean; created_at: string; comment?: Comment };
+export type Report = { id: string; comment_id: string; reason: string | null; resolved: boolean; created_at: string; comment?: Comment;
+  /** Commentaires de l'auteur déjà masqués ces 30 derniers jours (sert à la gravité). */
+  author_hidden?: number };
 export type Flash = { id: string; status: 'published' | 'hidden'; rubric_id: string | null; importance: number; title: string; sentence: string; sources: { source: string; url: string }[]; manual: boolean; model: string | null; published_at: string; created_at: string;
   /** Sujet triste ou choquant : aucune alerte « sujet suivi ». */
   sensitive?: boolean };
@@ -80,6 +82,13 @@ export type AuditEntry = { at: string; who: string; action: string; target: stri
 export type ModerationCost = { judged: number; input: number; output: number; cost: number };
 export type TopArticle = { title: string; rubric_id: string; likes: number; comments: number };
 export type ReadingStats = { articles: { title: string; rubric_id: string; readers: number; median_s: number | null; opened: number; finished: number }[]; days: number; reach: { n: number; days: number }[] };
+export type Retention = {
+  j1: { n: number; back: number }; j7: { n: number; back: number }; j30: { n: number; back: number };
+  /** Par semaine de première ouverture : e = lecteurs dont le jour J+N est passé, b = revenus ce jour-là. */
+  weeks: { wk: string; n: number; e1: number; b1: number; e7: number; b7: number; e30: number; b30: number }[];
+  gone: { label: string; n: number }[];
+};
+export type AbResult = { variant: 'A' | 'B'; readers: number; e1: number; b1: number; e7: number; b7: number; seen: number | null };
 export type EngineStatus = {
   paused: boolean; paused_until: string | null; paused_at: string | null; paused_by: string | null; ai_off: boolean;
   articles_today: number; flashes_today: number; last_published: string | null;
@@ -162,6 +171,8 @@ export interface Api {
   settingHistory(): Promise<SettingChange[]>;
   topArticles(): Promise<TopArticle[]>;
   readingStats(): Promise<ReadingStats>;
+  retention(): Promise<Retention>;
+  abResults(): Promise<AbResult[]>;
   moderationCost(): Promise<ModerationCost>;
   readers(search: string, filter?: ReaderFilter, page?: number): Promise<Reader[]>;
   readerDetail(id: string): Promise<ReaderDetail>;
@@ -318,7 +329,13 @@ function supabaseApi(sb: SupabaseClient): Api {
       const rs = ok(await sb.from('reports').select('*').eq('resolved', false).order('created_at', { ascending: false })) as Report[];
       const cids = [...new Set(rs.map((r) => r.comment_id))];
       const cs = cids.length ? await withNames(ok(await sb.from('comments').select('*').in('id', cids)) as Comment[]) : [];
-      return rs.map((r) => ({ ...r, comment: cs.find((c) => c.id === r.comment_id) }));
+      const uids = [...new Set(cs.map((c) => c.user_id))];
+      const since = new Date(Date.now() - 30 * 864e5).toISOString();
+      const hidden = uids.length ? ok(await sb.from('comments').select('user_id').in('user_id', uids).eq('status', 'hidden').gt('created_at', since)) as { user_id: string }[] : [];
+      return rs.map((r) => {
+        const comment = cs.find((c) => c.id === r.comment_id);
+        return { ...r, comment, author_hidden: hidden.filter((h) => h.user_id === comment?.user_id).length };
+      });
     },
     async resolveReport(r, hide) {
       if (hide) ok(await sb.from('comments').update({ status: 'hidden' }).eq('id', r.comment_id));
@@ -328,7 +345,7 @@ function supabaseApi(sb: SupabaseClient): Api {
       const rs = ok(await sb.from('profile_reports').select('profile_id, created_at, profiles(pseudo)').order('created_at', { ascending: false })) as unknown as { profile_id: string; created_at: string; profiles: { pseudo: string | null } | null }[];
       const m = new Map<string, ProfileReport>();
       rs.forEach((r) => { const g = m.get(r.profile_id); if (g) g.n++; else m.set(r.profile_id, { profile_id: r.profile_id, pseudo: r.profiles?.pseudo ?? null, n: 1, last: r.created_at }); });
-      return [...m.values()];
+      return [...m.values()].sort((a, b) => b.n - a.n);
     },
     async closeProfileReports(profileId) { ok(await sb.from('profile_reports').delete().eq('profile_id', profileId)); },
     comments: async () => withNames(ok(await sb.from('comments').select('*').order('created_at', { ascending: false }).limit(100)) as Comment[]),
@@ -349,6 +366,8 @@ function supabaseApi(sb: SupabaseClient): Api {
     launchEngine: async (what) => ok(await sb.rpc('launch_engine', { what })) as { ok: boolean; reason?: 'token' | 'recent' },
     topArticles: async () => ok(await sb.rpc('top_articles')) as TopArticle[],
     readingStats: async () => ok(await sb.rpc('reading_stats')) as ReadingStats,
+    retention: async () => ok(await sb.rpc('retention')) as Retention,
+    abResults: async () => ok(await sb.rpc('ab_results')) as AbResult[],
     moderationCost: async () => ok(await sb.rpc('moderation_cost')) as ModerationCost,
     readers: async (search, filter = 'all', page = 0) => ok(await sb.rpc('admin_users', { search, filter, page })) as Reader[],
     readerDetail: async (id) => ok(await sb.rpc('admin_user_detail', { uid: id })) as ReaderDetail,

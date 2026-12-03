@@ -20,7 +20,7 @@ import { Bravo, End, Onboarding, PastDays, Settings, Toast, Welcome, type OnbRes
 import { initFeel, feel, prefs as feelPrefs } from './src/feel';
 import { syncWidget } from './src/headline';
 import { dayLabel, isoDay, shortDay } from './src/dates';
-import { WEEK, loadArticle, loadConfig, loadEdition, loadFlashes, loadMessages, remoteConfigured, weekScore, type AppMessage } from './src/remote';
+import { WEEK, loadArticle, loadConfig, loadEdition, loadFlashes, loadSaved, loadMessages, remoteConfigured, weekScore, type AppMessage } from './src/remote';
 import { Account } from './src/Account';
 import { GiftCta, GiftNote, GiftRow, takeGift } from './src/Invite';
 import { Premium } from './src/Premium';
@@ -87,8 +87,17 @@ function Main() {
   // Base branchée mais aucune édition publiée : on le dit, pour ne pas confondre la démo avec le vrai contenu.
   const demoNote = useRef(false);
   const [commentsMode, setCommentsMode] = useState<'comments' | 'emoji'>('comments');
+  // Dernière édition affichée, pour savoir si un rechargement (ou la tâche de nuit) l'a changée.
+  const shown = useRef('');
   useEffect(() => {
-    loadEdition().then((d) => { demoNote.current = !d && remoteConfigured; }).finally(() => setLoaded(true));
+    loadSaved().then((d) => {
+      // Édition du jour déjà sur le téléphone (préchargée la nuit ou à la dernière ouverture) : ouverture immédiate, la mise à jour suit.
+      if (d === isoDay()) {
+        shown.current = editionSig();
+        setLoaded(true);
+        loadEdition().then((n) => n && editionSig() !== shown.current && setEdVer((v) => v + 1));
+      } else loadEdition().then((n) => { demoNote.current = !n && remoteConfigured; }).finally(() => setLoaded(true));
+    });
     loadConfig().then((c) => c && setCommentsMode(c.commentsMode));
   }, []);
   // Réglages déjà faits (compte, ou sinon ce téléphone) : on saute la présentation.
@@ -117,8 +126,7 @@ function Main() {
   useEffect(() => {
     if (!remoteConfigured) return;
     const refresh = () => {
-      const before = editionSig();
-      loadEdition(pastRef.current).then((d) => d && editionSig() !== before && setEdVer((v) => v + 1));
+      loadEdition(pastRef.current).then((d) => d && editionSig() !== shown.current && setEdVer((v) => v + 1));
       loadConfig().then((c) => c && setCommentsMode(c.commentsMode));
     };
     const t = setInterval(refresh, RULES.edition_refresh_min * 60000);
@@ -126,7 +134,7 @@ function Main() {
     return () => { clearInterval(t); sub.remove(); };
   }, []);
   // Widget de l'écran d'accueil : l'info principale du jour, remise à jour à chaque édition chargée.
-  useEffect(() => { if (loaded && !pastDay) syncWidget(); }, [loaded, edVer]);
+  useEffect(() => { shown.current = editionSig(); if (loaded && !pastDay) syncWidget(); }, [loaded, edVer]);
   const ALL_IDS = useMemo(() => new Set(RUBRICS.flatMap((r) => r.items.map((a) => a.id))), [loaded, edVer]);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [p, setP] = useState<Prefs>({ active: [...RULES.default_rubrics], quota: RULES.default_quota, sound: true, haptic: true, parallax: true, premium: false, time: NOTIF.default_time, adsPersonalized: false });

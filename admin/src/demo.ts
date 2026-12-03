@@ -50,7 +50,7 @@ let comments: Comment[] = [
   ['Enfin une info claire, sans titre racoleur.', 'Camille_R', 'a1', 'visible'], ['Les sources en un tap, c’est vraiment pratique.', 'nico.dlt', 'a5', 'visible'],
   ['Encore une grève, ils exagèrent vraiment tous ces…', 'anonyme42', 'a1', 'visible'], ['Lu dans le métro en 30 secondes, parfait.', 'Inès', 'a4', 'visible'],
 ].map(([text, pseudo, article_id, status], i) => ({ id: `c${i}`, article_id: article_id!, user_id: `u${i}`, text: text!, status: status as Comment['status'], created_at: iso(i + 1), pseudo, article_title: articles.find((a) => a.id === article_id)?.title }));
-let reports: Report[] = [{ id: 'r1', comment_id: 'c2', reason: 'Propos agressifs', resolved: false, created_at: iso(1) }];
+let reports: Report[] = [{ id: 'r1', comment_id: 'c2', reason: 'Propos agressifs', resolved: false, created_at: iso(1) }, { id: 'r2', comment_id: 'c2', reason: null, resolved: false, created_at: iso(1) }, { id: 'r3', comment_id: 'c3', reason: null, resolved: false, created_at: iso(2) }];
 const notes: Record<string, MemberNote[]> = {};
 let profileReports: ProfileReport[] = [{ profile_id: 'u2', pseudo: 'anonyme42', n: 2, last: iso(2) }];
 let team: Profile[] = [
@@ -176,7 +176,10 @@ export function demoApi(): Api {
     rubrics: () => wait((rubricHints ??= Object.entries(RUBRICS).map(([id, name]) => ({ id, name, ai_hint: null })))),
     async saveRubricHint(id, ai_hint) { rubricHints = (rubricHints ?? []).map((r) => (r.id === id ? { ...r, ai_hint: ai_hint.trim() || null } : r)); },
     async saveSource(s) { sources = s.id ? sources.map((x) => (x.id === s.id ? { ...x, ...s } : x)) : [...sources, { id: `s${Date.now()}`, name: '', url: '', rubric_hint: null, active: true, last_fetch_at: null, last_error: null, ...s }]; },
-    reports: () => wait(reports.filter((r) => !r.resolved).map((r) => ({ ...r, comment: comments.find((c) => c.id === r.comment_id) }))),
+    reports: () => wait(reports.filter((r) => !r.resolved).map((r) => {
+      const comment = comments.find((c) => c.id === r.comment_id);
+      return { ...r, comment, author_hidden: comments.filter((c) => c.user_id === comment?.user_id && c.status === 'hidden').length };
+    })),
     async resolveReport(r, hide) { if (hide) comments = comments.map((c) => (c.id === r.comment_id ? { ...c, status: 'hidden' } : c)); reports = reports.map((x) => (x.comment_id === r.comment_id ? { ...x, resolved: true } : x)); },
     profileReports: () => wait(profileReports),
     async closeProfileReports(id) { profileReports = profileReports.filter((r) => r.profile_id !== id); },
@@ -224,6 +227,18 @@ export function demoApi(): Api {
       days: 4120,
       reach: [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 24, 32].map((n) => ({ n, days: Math.round(4120 * Math.exp(-(n - 1) / 9.5) * (n > 8 ? 0.82 : 1)) })),
     }),
+    retention: () => wait({
+      j1: { n: 3180, back: 1460 }, j7: { n: 2650, back: 690 }, j30: { n: 1210, back: 230 },
+      weeks: [0, 1, 2, 3, 4, 5].map((i) => {
+        const n = 640 - i * 40;
+        return { wk: new Date(Date.now() - i * 7 * 86400000).toISOString().slice(0, 10), n, e1: i ? n : 420, b1: Math.round((i ? n : 420) * 0.46), e7: i ? n : 0, b7: i ? Math.round(n * 0.26) : 0, e30: i > 4 ? n : 0, b30: i > 4 ? Math.round(n * 0.19) : 0 };
+      }),
+      gone: [['1 jour', 980], ['2 jours', 310], ['3 jours', 170], ['4 à 7 jours', 210], ['8 à 14 jours', 90], ['15 jours et plus', 40]].map(([label, n]) => ({ label: label as string, n: n as number })),
+    }),
+    abResults: () => wait([
+      { variant: 'A' as const, readers: 812, e1: 760, b1: 342, e7: 520, b7: 291, seen: 7.4 },
+      { variant: 'B' as const, readers: 798, e1: 751, b1: 383, e7: 509, b7: 305, seen: 8.1 },
+    ]),
     topArticles: () => wait(articles.slice(0, 4).map((a, i) => ({ title: a.title, rubric_id: a.rubric_id, likes: 412 - i * 87, comments: 38 - i * 9 }))),
     readers: (search, filter = 'all') => wait([...team, ...readers, ...comments.map((c) => ({ id: c.user_id, pseudo: c.pseudo ?? null, role: 'reader' as const, premium: false, created_at: iso(40) } as Profile))]
       .filter((p, i, all) => all.findIndex((x) => x.id === p.id) === i && (!search || p.pseudo?.toLowerCase().includes(search.toLowerCase())))

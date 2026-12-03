@@ -7,6 +7,8 @@ export type Article = {
   hour: string;
   /** « Lundi 23 novembre 2026 » : jour de publication (sinon aujourd'hui). */
   day?: string;
+  /** Heure de publication (ISO), pour le test A/B « les plus récentes en tête ». */
+  at?: string;
   key: string;
   facts: Fact[];
   photo: number | { uri: string } | null;
