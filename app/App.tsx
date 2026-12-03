@@ -22,6 +22,7 @@ import { syncWidget } from './src/headline';
 import { dayLabel, isoDay, shortDay } from './src/dates';
 import { WEEK, loadArticle, loadConfig, loadEdition, loadFlashes, loadMessages, remoteConfigured, weekScore, type AppMessage } from './src/remote';
 import { Account } from './src/Account';
+import { GiftCta, GiftNote, GiftRow, takeGift } from './src/Invite';
 import { Premium } from './src/Premium';
 import { ShareCardHost } from './src/ShareCard';
 import { storeLogin } from './src/purchases';
@@ -240,6 +241,10 @@ function Main() {
     openRead(a);
     return true;
   };
+  // Info offerte par un ami (lien web) : ouverte en grand dès la fin de l'écran de lancement, même avant la présentation.
+  const [gift] = useState(takeGift);
+  const splash = phase === 'splash';
+  useEffect(() => { if (gift && !splash) loadArticle(gift.id).then((a) => a && openRead(a)); }, [splash]);
   // De temps en temps, pendant la lecture : proposer un compte (sans compte) ou Premium (compte gratuit).
   // Au plus une fois par ouverture, après quelques infos lues, et pas plus d'une fois tous les N jours (réglable).
   const nudged = useRef(false);
@@ -768,7 +773,13 @@ function Main() {
         commentCount={summary ? commentCount(summary) : 0}
         emojiMode={commentsMode === 'emoji'}
         onSignal={(k) => summary && signal(summary.id, k)}
-        extra={summary ? <FollowRow a={summary} onToast={showToast} onOpen={(t) => { setSummary(null); setTopicView(t); }} /> : null}
+        lead={summary && summary.id === gift?.id ? <GiftNote g={gift} /> : null}
+        extra={!summary ? null : summary.id === gift?.id ? <GiftCta onGo={() => setSummary(null)} /> : (
+          <>
+            <FollowRow a={summary} onToast={showToast} onOpen={(t) => { setSummary(null); setTopicView(t); }} />
+            <GiftRow a={summary} onToast={showToast} onSent={() => signal(summary.id, 'share')} />
+          </>
+        )}
       />
       <CommentsSheet
         a={cmts}
@@ -816,7 +827,7 @@ function Main() {
 
       {welcome && phase === 'feed' && !overlay ? <Welcome title={welcome.title} body={welcome.body} onClose={closeWelcome} /> : null}
       {intro && !welcome && phase === 'feed' && !overlay ? <Welcome title={TEXTS[`${intro}_intro_title`]} body={TEXTS[`${intro}_intro_text`]} onClose={closeIntro} /> : null}
-      {phase === 'onb' ? <Onboarding W={W} onDone={onOnb} /> : null}
+      {phase === 'onb' && !summary ? <Onboarding W={W} onDone={onOnb} /> : null}
       {/* Au-dessus de la présentation : un lien « mot de passe oublié » peut arriver sur un téléphone neuf. */}
       {account ? (
         <Account

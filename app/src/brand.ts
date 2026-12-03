@@ -37,6 +37,11 @@ export const TEXTS = {
   titres_intro_text: 'Les infos les plus importantes du moment, tous domaines confondus, les mêmes pour tout le monde. Pas besoin de passer d’une rubrique à l’autre : ici, vous savez ce qui compte.',
   edition_intro_title: 'Mon édition, rien que pour vous.',
   edition_intro_text: 'Des infos choisies selon vos rubriques et ce que vous lisez, sans répéter celles de TITRES. Elle apprend de vos likes au fil des jours.',
+  gift_button: 'Offrir cette info à un ami',
+  gift_share: 'Je vous offre cette info sur {nom}, à lire sans compte : {lien}',
+  gift_from: '{pseudo} vous offre cette info',
+  gift_cta_text: 'L’actu qui compte, ultra résumée, en quelques minutes par jour.',
+  gift_cta: 'Découvrir {nom} gratuitement',
 };
 
 export const NOTIF = {
