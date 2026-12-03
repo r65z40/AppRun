@@ -96,6 +96,10 @@ export type EngineStatus = {
   /** Part des plafonds de dépense déjà utilisée, en % (absent sans plafond), et seuil d'alerte. */
   budget_day_pct?: number | null; budget_month_pct?: number | null; budget_alert?: number;
 };
+/** Santé du jour : un voyant par domaine, problem rempli quand quelque chose coince (même calcul que l'alerte e-mail). */
+export type HealthLight = { area: string; page: string; problem: string | null; info: string | null };
+/** Un réglage changé par l'équipe, avec sa valeur d'avant (null = pas réglé, valeur par défaut). */
+export type SettingChange = { id: number; key: string; old_value: string | null; new_value: string | null; at: string; who: string };
 export type SpendDay = { day: string; edition: number; flash: number; runs: number };
 export type Dashboard = {
   active_today: number; active_7: number; active_30: number; accounts: number; accounts_7: number; premium: number;
@@ -163,6 +167,8 @@ export interface Api {
   banned(): Promise<Profile[]>;
   dashboard(): Promise<Dashboard>;
   engineStatus(): Promise<EngineStatus>;
+  health(): Promise<HealthLight[]>;
+  settingHistory(): Promise<SettingChange[]>;
   topArticles(): Promise<TopArticle[]>;
   readingStats(): Promise<ReadingStats>;
   retention(): Promise<Retention>;
@@ -355,6 +361,8 @@ function supabaseApi(sb: SupabaseClient): Api {
     banned: async () => sb.from('profiles').select('*').or(`banned.eq.true,suspended_until.gt.${new Date().toISOString()}`).order('created_at', { ascending: false }).then(ok<Profile[]>),
     dashboard: async () => ok(await sb.rpc('dashboard')) as Dashboard,
     engineStatus: async () => ok(await sb.rpc('engine_status')) as EngineStatus,
+    health: async () => ok(await sb.rpc('health')) as HealthLight[],
+    settingHistory: async () => ok(await sb.rpc('setting_history_list', { lim: 200 })) as SettingChange[],
     launchEngine: async (what) => ok(await sb.rpc('launch_engine', { what })) as { ok: boolean; reason?: 'token' | 'recent' },
     topArticles: async () => ok(await sb.rpc('top_articles')) as TopArticle[],
     readingStats: async () => ok(await sb.rpc('reading_stats')) as ReadingStats,

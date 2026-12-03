@@ -1,5 +1,5 @@
 // Données fictives : le back office fonctionne sans Supabase pour qu'on puisse l'essayer.
-import { RUBRICS, type Api, type AppMessage, type Article, type AuditEntry, type Dashboard, type EngineStatus, type Comment, type EngineRun, type Setting, type Edition, type Flash, type MemberNote, type Profile, type ProfileReport, type Report, type RubricHint, type Source } from './data';
+import { RUBRICS, type Api, type AppMessage, type Article, type AuditEntry, type Dashboard, type EngineStatus, type HealthLight, type SettingChange, type Comment, type EngineRun, type Setting, type Edition, type Flash, type MemberNote, type Profile, type ProfileReport, type Report, type RubricHint, type Source } from './data';
 
 const today = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris' }).format(new Date());
 const yday = new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris' }).format(new Date(Date.now() - 86400e3));
@@ -101,6 +101,7 @@ let runs: EngineRun[] = [
       cards: [{ rubric: 'france', title: 'Grève SNCF : un TGV sur deux lundi', issues: [] }, { rubric: 'sport', title: 'Le PSG s’impose à Munich', issues: ['fait 2 sans source valable'] }],
     } },
 ];
+const history: SettingChange[] = [{ id: 1, key: 'TITRE_MODEL', old_value: 'claude-sonnet-5-5', new_value: 'claude-opus-5-5', at: at(300), who: 'fen' }];
 let settings: Setting[] = [{ key: 'ANTHROPIC_API_KEY', value: '••••x7Qa', is_set: true, updated_at: new Date().toISOString() }, { key: 'TITRE_MODEL', value: 'claude-opus-5-5', is_set: true, updated_at: new Date().toISOString() }];
 const readers: Profile[] = [{ id: 'u0', pseudo: 'Camille_R', role: 'reader', premium: false, created_at: iso(50) }];
 
@@ -125,6 +126,7 @@ export function demoApi(): Api {
     async updatePassword() { return null; },
     settings: () => wait(settings),
     async setSetting(key, value) {
+      if (!key.endsWith('_KEY')) history.unshift({ id: history.length + 1, key, old_value: settings.find((s) => s.key === key)?.value ?? null, new_value: value.trim() || null, at: new Date().toISOString(), who: 'demo@titre.app' });
       settings = settings.filter((s) => s.key !== key);
       if (value.trim()) settings.push({ key, value: key.endsWith('_KEY') ? '••••' + value.trim().slice(-4) : value.trim(), is_set: true, updated_at: new Date().toISOString() });
     },
@@ -201,6 +203,13 @@ export function demoApi(): Api {
       last_runs: [{ kind: 'edition', status: 'ok', started_at: at(15 * 60), finished_at: at(15 * 60 - 6), summary: runs[2].summary }, { kind: 'flash', status: 'error', started_at: at(9), finished_at: at(8), summary: 'Échec : clé Claude refusée (exemple de panne)' }],
     }),
     launchEngine: () => wait({ ok: true }),
+    health: () => wait<HealthLight[]>([
+      { area: 'Moteur', page: 'ai', problem: null, info: 'Dernière édition à 6h02 : 24 infos publiées.' },
+      { area: 'Coût de l’IA', page: 'ai', problem: 'Déjà 92 % du plafond du jour dépensé.', info: '1.84 $ aujourd’hui, 51.30 $ ce mois-ci.' },
+      { area: 'Erreurs de l’app', page: 'audit', problem: null, info: '1 erreur en 24 h.' },
+      { area: 'Signalements', page: 'moderation', problem: null, info: `${reports.filter((r) => !r.resolved).length} en attente.` },
+    ]),
+    settingHistory: () => wait(history),
     engineStatus: () => {
       const v = settings.find((x) => x.key === 'ENGINE_PAUSED');
       const paused = !!v && (v.value === '1' || new Date(v.value).getTime() > Date.now());

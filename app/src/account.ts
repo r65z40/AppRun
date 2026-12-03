@@ -25,17 +25,24 @@ export type Me = { uid: string; email: string; pseudo: string | null; premium: b
 /** Premium en cours : l'échéance est vérifiée ici aussi, sans attendre que le serveur l'éteigne. */
 export const isPremium = (m: Me | null) => !!m?.premium && (!m.premiumUntil || new Date(m.premiumUntil).getTime() > Date.now());
 
+/** Aperçu ouvert depuis le back office (version web, ?apercu=gratuit|premium|nouveau) : sans compte, rien n'est lu
+ *  ni gardé sur l'appareil (chaque ouverture repart de zéro), et rien n'est compté dans les statistiques. */
+export const PREVIEW = Platform.OS === 'web' && typeof location !== 'undefined' ? new URLSearchParams(location.search).get('apercu') : null;
+const mem = new Map<string, string>();
+
 /* ---------- Stockage de la session ---------- */
 const SKEY = 'titre.session';
 const store = {
   async get(k = SKEY): Promise<string | null> {
     try {
+      if (PREVIEW) return mem.get(k) ?? null;
       if (Platform.OS === 'web') return globalThis.localStorage?.getItem(k) ?? null;
       return await SecureStore.getItemAsync(k);
     } catch { return null; }
   },
   async set(v: string | null, k = SKEY) {
     try {
+      if (PREVIEW) { v ? mem.set(k, v) : mem.delete(k); return; }
       if (Platform.OS === 'web') { v ? globalThis.localStorage?.setItem(k, v) : globalThis.localStorage?.removeItem(k); return; }
       v ? await SecureStore.setItemAsync(k, v) : await SecureStore.deleteItemAsync(k);
     } catch {}
@@ -108,6 +115,8 @@ async function token(): Promise<string | null> {
 
 /** Requête vers l'API de la base, au nom du lecteur connecté s'il y en a un. */
 async function api<T = unknown>(path: string, init: { method?: string; body?: unknown; prefer?: string } = {}): Promise<T> {
+  // Aperçu : ni lecteur actif, ni lecture, ni affichage de pub, ni erreur comptés.
+  if (PREVIEW && /^rpc\/(ping|track|ad_hits|app_error)$/.test(path)) return null as T;
   const t = await token();
   const headers: Record<string, string> = { apikey: KEY!, 'Content-Type': 'application/json' };
   if (t) headers.Authorization = `Bearer ${t}`;

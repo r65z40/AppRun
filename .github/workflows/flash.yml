@@ -48,6 +48,22 @@ jobs:
           # Les liens des e-mails ramènent vers l'app web et le back office publiés ici.
           PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
         run: npm run mail
+      - name: Santé du jour (e-mail si quelque chose coince)
+        if: ${{ !cancelled() }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          GH_TOKEN: ${{ github.token }}
+          TITLE: 'Santé du jour : quelque chose coince'
+        run: |
+          npm run health
+          # Un seul ticket ouvert à la fois (donc un seul e-mail) : fermez-le une fois réglé, le prochain souci en rouvrira un.
+          if [ -s health.txt ] && [ -z "$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" --json number -q '.[].number')" ]; then
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$TITLE" --body "Constat du $(TZ=Europe/Paris date '+%d/%m à %H:%M') :
+
+          $(cat health.txt)
+
+          Le détail est en haut du Tableau de bord du back office. Fermez ce ticket une fois réglé."
+          fi
       - name: Prévenir l'équipe si le moteur plante
         if: failure()
         env:
