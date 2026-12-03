@@ -4,6 +4,7 @@ import { Alert, Platform } from 'react-native';
 
 import Boot from './Boot';
 import { rpc } from './src/account';
+import './src/prefetch';
 
 // Dans la vraie app, une erreur imprévue ferme l'app d'un coup. On l'affiche plutôt (une fois toutes les 10 s) :
 // l'app reste ouverte et la capture du message dit exactement quoi corriger.
