@@ -6,9 +6,9 @@ import { Platform, Share, StyleSheet, Text, TextInput, View } from 'react-native
 import { C, F, alpha } from './theme';
 import { GradButton, SoftButton, st } from './ui';
 import { feel } from './feel';
-import { claimReferral, currentMe, myReferral, referralLink, UserError, type Referral } from './account';
+import { claimReferral, currentMe, myReferral, referralLink, rpc, UserError, type Referral } from './account';
 import { BRAND, TEXTS } from './brand';
-import { remoteConfigured } from './remote';
+import { loadArticle, remoteConfigured } from './remote';
 import type { Article } from './types';
 
 const plural = (n: number, w: string) => `${n} ${w}${n > 1 ? 's' : ''}`;
@@ -101,7 +101,12 @@ export function GiftRow({ a, onToast, onSent }: { a: Article; onToast: (m: strin
     const me = currentMe();
     const r = me ? await myReferral() : null;
     const base = (process.env.EXPO_PUBLIC_WEB_URL || (Platform.OS === 'web' && typeof location !== 'undefined' ? location.origin + location.pathname : '')).replace(/\/?$/, '/');
-    const q = { offre: a.id, de: me?.pseudo ?? '', mot: mot.trim(), parrain: r?.enabled ? r.code ?? '' : '' };
+    // Le petit mot est gardé par la base (le lien ne porte qu'un numéro) : personne ne peut en fabriquer un faux.
+    let gid: string | null = null;
+    try { gid = await rpc<string>('create_gift', { aid: a.id, mot: mot.trim() }); } catch (e) {
+      if (mot.trim()) return onToast(e instanceof UserError ? e.message : 'Envoi impossible pour le moment');
+    }
+    const q = { offre: gid ?? a.id, parrain: r?.enabled ? r.code ?? '' : '' };
     const link = base + '?' + Object.entries(q).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
     const message = [mot.trim(), fill(TEXTS.gift_share, { nom: BRAND.name, lien: link })].filter(Boolean).join('\n\n');
     await sendLink(message, link, onToast);
@@ -122,16 +127,22 @@ export function GiftRow({ a, onToast, onSent }: { a: Article; onToast: (m: strin
 }
 const MOT_MAX = 200;
 
-/** Lien d'une info offerte (version web, …?offre=ID&de=…&mot=…), lu une fois à l'ouverture puis retiré de l'adresse. */
-export function takeGift(): Gift | null {
+/** Lien d'une info offerte (version web, …?offre=ID), lu une fois à l'ouverture puis retiré de l'adresse. */
+export function takeGift(): string | null {
   if (Platform.OS !== 'web' || typeof location === 'undefined') return null;
   const u = new globalThis.URL(location.href);
   const id = u.searchParams.get('offre') ?? '';
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const gift = { id, mot: (u.searchParams.get('mot') ?? '').slice(0, MOT_MAX), de: (u.searchParams.get('de') ?? '').slice(0, 30) };
-  ['offre', 'mot', 'de'].forEach((k) => u.searchParams.delete(k));
+  ['offre', 'mot', 'de'].forEach((k) => u.searchParams.delete(k)); // mot et de : anciens liens, plus lus
   history.replaceState(null, '', u.toString());
-  return gift;
+  return id;
+}
+
+/** L'info offerte et le mot de l'ami, lus dans la base. Un ancien lien (numéro de l'info) ouvre l'info sans mot. */
+export async function openGift(id: string): Promise<{ g: Gift; a: Article } | null> {
+  const r = await rpc<{ article_id: string; mot: string; de: string } | null>('gift', { gid: id }).catch(() => null);
+  const a = await loadArticle(r?.article_id ?? id);
+  return a ? { g: { id: a.id, mot: r?.mot ?? '', de: r?.de ?? '' }, a } : null;
 }
 
 /** En tête de l'info offerte : qui l'offre et son petit mot. */

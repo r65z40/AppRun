@@ -3,7 +3,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import { Alert, Platform } from 'react-native';
 
 import Boot from './Boot';
-import { rpc } from './src/account';
+import { deviceId, rpc } from './src/account';
 import './src/prefetch';
 
 // Dans la vraie app, une erreur imprévue ferme l'app d'un coup. On l'affiche plutôt (une fois toutes les 10 s) :
@@ -16,7 +16,8 @@ if (EU && !__DEV__) {
     last = Date.now();
     const err = e as { message?: string; stack?: string };
     // Copie dans le back office (Journal > App), pour corriger sans attendre une capture.
-    rpc('app_error', { msg: err?.message ?? String(e), detail: err?.stack ?? null, device: `${Platform.OS} ${Platform.Version}` }).catch(() => {});
+    // L'identifiant de l'appareil : seules les erreurs d'appareils déjà connus déclenchent l'alerte e-mail.
+    deviceId().then((d) => rpc('app_error', { msg: err?.message ?? String(e), detail: err?.stack ?? null, device: `${Platform.OS} ${Platform.Version}`, d })).catch(() => {});
     Alert.alert('Petit souci', `${err?.message ?? String(e)}\n\n${(err?.stack ?? '').split('\n').slice(0, 4).join('\n')}\n\nFaites une capture de ce message.`);
   });
 }
