@@ -4531,7 +4531,7 @@ begin
      order by l.at desc limit least(lim, 1000);
 end $$;
 
--- ===== supabase/migrations/0047_sante_reglages.sql
+-- ===== supabase/migrations/0048_sante_reglages.sql
 -- Santé du jour (03/12) : quatre voyants en haut du tableau de bord (moteur, coût de l'IA, erreurs de l'app,
 -- signalements en attente). Le même calcul sert à l'alerte e-mail envoyée par GitHub (workflow Dernière minute).
 -- Historique des réglages : chaque réglage changé par l'équipe garde sa valeur d'avant, pour revenir en arrière en un clic.
