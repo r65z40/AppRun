@@ -228,3 +228,13 @@ psql "$DB" -qAt -o /dev/null -c "insert into app_settings (key, value) values ('
 psql "$DB" -tAc "select case when (select count(*) from setting_history where key = 'COMMENT_RATE') = 2 and (select old_value from setting_history order by id desc limit 1) = '7'
   and not exists (select 1 from setting_history where key in ('ANTHROPIC_API_KEY', 'MAIL_SYNCED') or new_value like '%secret%')
   then 'OK  historique des réglages : valeur d''avant gardée, ni clés secrètes ni écritures du moteur' else 'ÉCHEC  historique des réglages' end"
+
+echo "--- Sécurité (0049)"
+U=$(psql "$DB" -tAc "select id from profiles where role = 'reader' and pseudo is not null and not banned limit 1")
+psql "$DB" -qc "update profiles set premium = true, premium_until = now() - interval '1 day' where id = '$U'"
+psql "$DB" -qtA -o /dev/null -c "begin; set local request.jwt.claim.sub = '$U'; set local role authenticated; update profiles set premium_until = null, created_at = '2000-01-01' where id = '$U'; commit;"
+psql "$DB" -tAc "select case when premium_until < now() and created_at > '2001-01-01' then 'OK  un lecteur ne change ni sa fin de Premium ni sa date d''inscription' else 'ÉCHEC  fin de Premium modifiable par le lecteur' end from profiles where id = '$U'"
+psql "$DB" -qc "update profiles set premium = false, premium_until = null where id = '$U'"
+psql "$DB" -qtAc "begin; set local request.jwt.claim.sub = '$U'; set local role authenticated;
+  insert into comments (article_id, user_id, text, created_at) select id, '$U', 'antidaté', '2000-01-01' from articles where status = 'published' limit 1 returning case when created_at > now() - interval '1 minute' then 'OK  commentaire daté par le serveur, pas par le lecteur' else 'ÉCHEC  commentaire antidaté' end; rollback;" | grep -E '^(OK|ÉCHEC)'
+psql "$DB" -tAc "select public.ping('x'); select case when not exists (select 1 from visits where device = 'x') then 'OK  identifiant d''appareil trop court ignoré' else 'ÉCHEC  ping sans contrôle' end" | grep -E '^(OK|ÉCHEC)'

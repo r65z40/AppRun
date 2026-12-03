@@ -5,7 +5,11 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSharedValue, withSpring } from 'react-native-reanimated';
 import { DeviceMotion } from 'expo-sensors';
-import { useFonts, Archivo_400Regular, Archivo_600SemiBold, Archivo_900Black } from '@expo-google-fonts/archivo';
+// Les 3 graisses utilisées seulement : importer le paquet entier embarque ses 18 fichiers (+2 Mo dans l'app).
+import { useFonts } from 'expo-font';
+import { Archivo_400Regular } from '@expo-google-fonts/archivo/400Regular';
+import { Archivo_600SemiBold } from '@expo-google-fonts/archivo/600SemiBold';
+import { Archivo_900Black } from '@expo-google-fonts/archivo/900Black';
 import { C } from './src/theme';
 import { NOTIF, NUDGES, RULES, TEXTS } from './src/brand';
 import { notifWanted, onRecapTap, setNotif, syncNotif } from './src/notify';

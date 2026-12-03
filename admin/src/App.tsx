@@ -400,7 +400,8 @@ function DashboardPage({ go }: { go: (p: Page) => void }) {
         <Tile label="Coût de l'IA aujourd'hui" value={usd(d.ai_today)} />
         <Tile label="Coût de l'IA, 7 jours" value={usd(d.ai_7)} />
         <Tile label="Coût de l'IA, 30 jours" value={usd(d.ai_30)} sub="Estimé d'après les jetons consommés et le tarif du modèle" />
-        <Tile label="Modération par l'IA, 30 jours" value={usd(mod?.cost ?? 0)} sub={`${int(mod?.judged ?? 0)} commentaire${(mod?.judged ?? 0) > 1 ? 's' : ''} tranché${(mod?.judged ?? 0) > 1 ? 's' : ''} · ${fmtTok((mod?.input ?? 0) + (mod?.output ?? 0))} jetons (déjà compris dans le coût de l'IA)`} />
+        {/* Modération à la main par défaut (choix de fen) : la tuile n'apparaît que si l'IA a tranché. */}
+        {mod?.judged ? <Tile label="Modération par l'IA, 30 jours" value={usd(mod?.cost ?? 0)} sub={`${int(mod?.judged ?? 0)} commentaire${(mod?.judged ?? 0) > 1 ? 's' : ''} tranché${(mod?.judged ?? 0) > 1 ? 's' : ''} · ${fmtTok((mod?.input ?? 0) + (mod?.output ?? 0))} jetons (déjà compris dans le coût de l'IA)`} /> : null}
         <Tile label="Revenus Premium, 30 jours" value={eur(prem?.revenue_30_cents ?? 0)} sub={`${int(prem?.premium ?? d.premium)} abonné${(prem?.premium ?? d.premium) > 1 ? 's' : ''} · revenu mensuel récurrent ${eur(prem?.mrr_cents ?? 0)}`} />
         <Tile label="Revenus publicité" value="→" sub="Détail par campagne dans la page Publicité" />
       </div>
