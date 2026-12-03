@@ -61,15 +61,15 @@ export function Onboarding({ W, onDone }: { W: number; onDone: (r: OnbResult) =>
           </>)}
           {step(<>
             <View style={{ flex: 1 }} />
-            <Text style={styles.h}>Qu'est-ce qui vous intéresse ?</Text>
-            <Text style={styles.p}>Trois rubriques ou plus, c'est conseillé. Vous pourrez changer à tout moment.</Text>
+            <Text style={styles.h}>{TEXTS.rubrics_title}</Text>
+            <Text style={styles.p}>{TEXTS.rubrics_text}</Text>
             <View style={styles.chips}>{RUBRIC_LIST.map((r) => <Chip key={r.id} label={r.name} on={active.includes(r.id)} onPress={() => toggle(r.id)} />)}</View>
-            <GradButton label={active.length ? `Continuer (${active.length})` : 'Choisissez au moins une rubrique'} disabled={!active.length} onPress={next} />
+            <GradButton label={active.length ? `Continuer (${active.length})` : 'Au moins une rubrique'} disabled={!active.length} onPress={next} />
           </>)}
           {step(<>
             <View style={{ flex: 1 }} />
-            <Text style={styles.h}>Combien d'infos par jour ?</Text>
-            <Text style={styles.p}>Quand vous les avez lues, c'est fini pour aujourd'hui. Faites glisser, de 4 en 4.</Text>
+            <Text style={styles.h}>{TEXTS.quota_title}</Text>
+            <Text style={styles.p}>{TEXTS.quota_text}</Text>
             <QuotaWheel value={quota} onChange={setQuota} />
             <GradButton label="Continuer" onPress={next} />
           </>)}
@@ -96,8 +96,8 @@ export function Onboarding({ W, onDone }: { W: number; onDone: (r: OnbResult) =>
           </>)}
           {accountsOn ? step(<>
             <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><AppIcon size={96} /></View>
-            <Text style={styles.h}>Une actu encore plus pertinente.</Text>
-            <Text style={styles.p}>Avec un compte gratuit, vos likes et dislikes affinent l'ordre de votre édition, et vos rubriques vous suivent sur tous vos appareils. Vous pourrez aussi commenter.</Text>
+            <Text style={styles.h}>{TEXTS.account_title}</Text>
+            <Text style={styles.p}>{TEXTS.account_text}</Text>
             <GradButton label="Créer mon compte gratuit" onPress={() => finish(adsP, { account: true })} />
             <SoftButton label="Plus tard" onPress={() => finish(adsP)} />
           </>) : null}
