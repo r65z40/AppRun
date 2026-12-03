@@ -680,10 +680,24 @@ function Main() {
     resetTaste()
       .then(() => { setP((x) => ({ ...x, taste: {} })); setTasteVer((v) => v + 1); showToast('Vos goûts sont remis à zéro. Votre édition repart des sujets majeurs.'); })
       .catch(() => showToast('Pas de connexion. Réessayez.'));
+  // « Moins de sujets comme ça » : envoyé quand le message disparaît, pour laisser le temps d'annuler.
+  const LESS_MSG = 'Compris : moins de sujets comme celui-ci dans vos prochaines éditions.';
+  const lessPending = useRef<{ id: string; t: ReturnType<typeof setTimeout> } | null>(null);
+  const sendLess = () => {
+    const x = lessPending.current;
+    if (x) { clearTimeout(x.t); signal(x.id, 'less'); lessPending.current = null; }
+  };
   const onLess = (a: Article) => {
-    signal(a.id, 'less');
+    sendLess(); // un « moins » précédent encore en attente part tout de suite
+    lessPending.current = { id: a.id, t: setTimeout(sendLess, 4500) };
     feel('select');
-    showToast('Compris : moins de sujets comme celui-ci dans vos prochaines éditions.');
+    showToast(LESS_MSG);
+  };
+  const undoLess = () => {
+    if (lessPending.current) clearTimeout(lessPending.current.t);
+    lessPending.current = null;
+    feel('select');
+    showToast('Annulé.');
   };
 
   const moreCount = Math.min(p.quota, remaining);
@@ -849,7 +863,7 @@ function Main() {
       ) : null}
 
       <ShareCardHost />
-      <Toast msg={toast} top={insets.top + 96} />
+      <Toast msg={toast} top={insets.top + 96} undo={toast === LESS_MSG ? undoLess : undefined} />
       {newBadges[0] ? (
         <BadgeToast key={newBadges[0].label} badge={newBadges[0]} top={insets.top + 8}
           onDone={() => setNewBadges((q) => q.slice(1))}
