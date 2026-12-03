@@ -59,6 +59,7 @@ function toArticle(a: Row, s?: Stat, emojis?: Record<string, number>): Article {
     title: a.title,
     hour: hour(a.published_at ?? a.created_at),
     day: dayLabel(a.published_at ?? a.created_at),
+    at: a.published_at ?? a.created_at,
     key: a.key_sentence,
     facts: a.facts.map((f) => ({ text: f.text, source: f.source, doc: f.url })),
     photo: a.photo_url ? { uri: a.photo_url } : (PHOTOS as Record<string, number>)[a.photo_tag ?? ''] ?? null,

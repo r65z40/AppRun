@@ -218,6 +218,18 @@ export function demoApi(): Api {
       days: 4120,
       reach: [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 24, 32].map((n) => ({ n, days: Math.round(4120 * Math.exp(-(n - 1) / 9.5) * (n > 8 ? 0.82 : 1)) })),
     }),
+    retention: () => wait({
+      j1: { n: 3180, back: 1460 }, j7: { n: 2650, back: 690 }, j30: { n: 1210, back: 230 },
+      weeks: [0, 1, 2, 3, 4, 5].map((i) => {
+        const n = 640 - i * 40;
+        return { wk: new Date(Date.now() - i * 7 * 86400000).toISOString().slice(0, 10), n, e1: i ? n : 420, b1: Math.round((i ? n : 420) * 0.46), e7: i ? n : 0, b7: i ? Math.round(n * 0.26) : 0, e30: i > 4 ? n : 0, b30: i > 4 ? Math.round(n * 0.19) : 0 };
+      }),
+      gone: [['1 jour', 980], ['2 jours', 310], ['3 jours', 170], ['4 à 7 jours', 210], ['8 à 14 jours', 90], ['15 jours et plus', 40]].map(([label, n]) => ({ label: label as string, n: n as number })),
+    }),
+    abResults: () => wait([
+      { variant: 'A' as const, readers: 812, e1: 760, b1: 342, e7: 520, b7: 291, seen: 7.4 },
+      { variant: 'B' as const, readers: 798, e1: 751, b1: 383, e7: 509, b7: 305, seen: 8.1 },
+    ]),
     topArticles: () => wait(articles.slice(0, 4).map((a, i) => ({ title: a.title, rubric_id: a.rubric_id, likes: 412 - i * 87, comments: 38 - i * 9 }))),
     readers: (search, filter = 'all') => wait([...team, ...readers, ...comments.map((c) => ({ id: c.user_id, pseudo: c.pseudo ?? null, role: 'reader' as const, premium: false, created_at: iso(40) } as Profile))]
       .filter((p, i, all) => all.findIndex((x) => x.id === p.id) === i && (!search || p.pseudo?.toLowerCase().includes(search.toLowerCase())))

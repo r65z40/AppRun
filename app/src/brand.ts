@@ -4,7 +4,7 @@
 // Ce module ne doit importer aucun écran : les styles des écrans sont calculés à leur import.
 import * as Font from 'expo-font';
 import { BASE, F, setColors, type BaseColors } from './theme';
-import { getLocal, setLocal } from './account';
+import { deviceId, getLocal, rpc, setLocal } from './account';
 
 /** Polices proposées dans le back office (téléchargées depuis le CDN Fontsource ; Archivo est intégrée à l'app). */
 export const FONTS: Record<string, { label: string; w: [number, number, number] }> = {
@@ -135,11 +135,15 @@ export const RECOG = {
   color_pseudo: true,
 };
 
-type Config = { flash?: boolean; recognition?: Record<string, unknown> | null; brand?: Record<string, unknown> | null; texts?: Record<string, unknown> | null; notifications?: Record<string, unknown> | null; rules?: Record<string, unknown> | null; nudges?: Record<string, unknown> | null };
+/** Test A/B en cours (back office > Personnalisation > Test A/B) : la moitié des appareils voit la version B. */
+export const AB = { test: '', variant: 'A' as 'A' | 'B', recentFirst: false };
+
+type Config = { ab?: Record<string, unknown> | null; flash?: boolean; recognition?: Record<string, unknown> | null; brand?: Record<string, unknown> | null; texts?: Record<string, unknown> | null; notifications?: Record<string, unknown> | null; rules?: Record<string, unknown> | null; nudges?: Record<string, unknown> | null };
 
 const URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 const CACHE = 'titre.config';
+let device = '';
 const isHex = (v: unknown): v is string => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 const str = (v: unknown, max = 400) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
 
@@ -163,6 +167,7 @@ function apply(c: Config) {
   setColors(next);
   const t = c.texts ?? {};
   (Object.keys(TEXTS) as (keyof typeof TEXTS)[]).forEach((k) => { const v = str(t[k]); if (v) TEXTS[k] = v; });
+  applyAb(c.ab ?? {});
   const n = c.notifications ?? {};
   if (typeof n.enabled === 'boolean') NOTIF.enabled = n.enabled;
   if (typeof n.default_time === 'string' && /^([01]?\d|2[0-3]) h [0-5]\d$/.test(n.default_time)) NOTIF.default_time = n.default_time;
@@ -184,6 +189,24 @@ function apply(c: Config) {
   if (mp !== null) RECOG.minutes_per_article = mp;
   const mi = int(g.max_icons, 0, 6); if (mi !== null) RECOG.max_icons = mi;
   if (typeof g.color_pseudo === 'boolean') RECOG.color_pseudo = g.color_pseudo;
+}
+
+/** Version tirée une fois pour toutes par appareil et par test (même appareil + même test = même version). */
+function abVariant(test: string, dev: string): 'A' | 'B' {
+  let h = 2166136261; // FNV-1a : deux tests différents tirent deux moitiés indépendantes
+  for (const ch of `${test}:${dev}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return (h ^ (h >>> 15)) & 1 ? 'B' : 'A';
+}
+
+function applyAb(x: Record<string, unknown>) {
+  Object.assign(AB, { test: '', variant: 'A', recentFirst: false });
+  const id = str(x.id, 40);
+  if (!id || !device) return;
+  AB.test = id;
+  AB.variant = abVariant(id, device);
+  if (AB.variant === 'A') return;
+  if (x.kind === 'order') AB.recentFirst = true;
+  else if (typeof x.key === 'string' && x.key in TEXTS) { const v = str(x.b); if (v) TEXTS[x.key as keyof typeof TEXTS] = v; }
 }
 
 function applyShare(x: Record<string, unknown>) {
@@ -254,13 +277,15 @@ async function loadFont(id: string, ms: number) {
 /** À attendre avant d'importer les écrans. Ne lève jamais d'erreur. */
 export async function bootBrand(): Promise<void> {
   try {
+    device = await deviceId();
     const cached = await getLocal(CACHE);
     if (cached) apply(JSON.parse(cached));
   } catch {}
   const fresh = await fetchConfig(1500);
   if (fresh) {
     apply(fresh);
-    setLocal(CACHE, JSON.stringify({ flash: fresh.flash, brand: fresh.brand, texts: fresh.texts, notifications: fresh.notifications, rules: fresh.rules, nudges: fresh.nudges, recognition: fresh.recognition }));
+    if (AB.test) rpc('ab_join', { t: AB.test, d: device, v: AB.variant }).catch(() => {});
+    setLocal(CACHE, JSON.stringify({ ab: fresh.ab, flash: fresh.flash, brand: fresh.brand, texts: fresh.texts, notifications: fresh.notifications, rules: fresh.rules, nudges: fresh.nudges, recognition: fresh.recognition }));
   }
   await loadFont(BRAND.font, 3000);
 }
