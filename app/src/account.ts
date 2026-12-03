@@ -27,7 +27,9 @@ export const isPremium = (m: Me | null) => !!m?.premium && (!m.premiumUntil || n
 
 /** Aperçu ouvert depuis le back office (version web, ?apercu=gratuit|premium|nouveau) : sans compte, rien n'est lu
  *  ni gardé sur l'appareil (chaque ouverture repart de zéro), et rien n'est compté dans les statistiques. */
-export const PREVIEW = Platform.OS === 'web' && typeof location !== 'undefined' ? new URLSearchParams(location.search).get('apercu') : null;
+// Seulement dans le cadre du back office (même site) : sinon « ?apercu=premium » donnait l'app sans pub à n'importe qui.
+export const PREVIEW = Platform.OS === 'web' && typeof location !== 'undefined' && window.top !== window && document.referrer.startsWith(location.origin)
+  ? new URLSearchParams(location.search).get('apercu') : null;
 const mem = new Map<string, string>();
 
 /* ---------- Stockage de la session ---------- */
