@@ -508,11 +508,16 @@ export function End({ n, realMs, allRead, left, onReread, visits }: { n: number;
 }
 
 /* ---------- Message bref ---------- */
-export function Toast({ msg, top }: { msg: string | null; top: number }) {
+export function Toast({ msg, top, undo }: { msg: string | null; top: number; undo?: () => void }) {
   if (!msg) return null;
   return (
-    <Animated.View key={msg} entering={FadeIn.duration(200)} exiting={FadeOut.duration(250)} pointerEvents="none" style={[styles.toast, { top }]}>
+    <Animated.View key={msg} entering={FadeIn.duration(200)} exiting={FadeOut.duration(250)} pointerEvents={undo ? 'auto' : 'none'} style={[styles.toast, { top }]}>
       <Text style={{ color: '#fff', fontFamily: F.regular, fontSize: 13 }}>{msg}</Text>
+      {undo ? (
+        <Pressable onPress={undo} hitSlop={10} accessibilityRole="button" style={{ marginTop: 6, alignSelf: 'flex-end' }}>
+          <Text style={{ color: C.link, fontFamily: F.semi, fontSize: 13 }}>Annuler</Text>
+        </Pressable>
+      ) : null}
     </Animated.View>
   );
 }
