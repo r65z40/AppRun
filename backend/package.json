@@ -9,6 +9,7 @@
     "flash": "tsx src/flash.ts",
     "sources": "tsx src/sources.ts",
     "mail": "tsx src/mail.ts",
+    "health": "tsx src/health.ts",
     "setup-sql": "bash scripts/setup-sql.sh",
     "install-db": "tsx src/install.ts"
   },

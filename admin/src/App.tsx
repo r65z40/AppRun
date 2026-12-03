@@ -8,15 +8,16 @@ import { BadgesPage } from './Badges';
 import { ReferralPage } from './Referral';
 import { BrandPage } from './Brand';
 import { CostEstimate } from './Cost';
-import { api, AUDIENCES, LINK, type AppMessage, type Audience, ENGINE_URL, type AuditEntry, type Dashboard, type EngineStatus, type ModerationCost, type Reader, type ReaderDetail, type ReaderFilter, type TopArticle, type ReadingStats, FLASH_URL, SOURCES_URL, PHOTO_TAGS, RUBRICS, type RubricHint, type Article, type Comment, type Edition, type Fact, type EngineRun, type LaunchWhat, type Flash, type Setting, type Me, type MemberNote, type Profile, type ProfileReport, type Report, type Role, type Source, type SpendDay, type Status } from './data';
+import { api, AUDIENCES, LINK, type AppMessage, type Audience, ENGINE_URL, type AuditEntry, type Dashboard, type EngineStatus, type HealthLight, type SettingChange, type ModerationCost, type Reader, type ReaderDetail, type ReaderFilter, type TopArticle, type ReadingStats, FLASH_URL, SOURCES_URL, PHOTO_TAGS, RUBRICS, type RubricHint, type Article, type Comment, type Edition, type Fact, type EngineRun, type LaunchWhat, type Flash, type Setting, type Me, type MemberNote, type Profile, type ProfileReport, type Report, type Role, type Source, type SpendDay, type Status } from './data';
 
-type Page = 'dashboard' | 'readers' | 'algo' | 'follow' | 'badges' | 'referral' | 'audit' | 'edition' | 'flash' | 'messages' | 'ai' | 'moderation' | 'ads' | 'premium' | 'team' | 'settings' | 'brand';
+type Page = 'dashboard' | 'preview' | 'readers' | 'algo' | 'follow' | 'badges' | 'referral' | 'audit' | 'edition' | 'flash' | 'messages' | 'ai' | 'moderation' | 'ads' | 'premium' | 'team' | 'settings' | 'brand';
 // Menu : une page par ligne, avec son groupe. Un groupe sans page visible n'est pas affiché.
 const PAGES: [Page, string, string][] = [
   ['dashboard', 'Tableau de bord', ''],
   ['edition', 'Articles', 'Contenu'],
   ['flash', 'Dernière minute', 'Contenu'],
   ['ai', 'IA', 'Contenu'],
+  ['preview', "Aperçu de l'app", 'Contenu'],
   ['readers', 'Lecteurs', 'Lecteurs'],
   ['moderation', 'Modération', 'Lecteurs'],
   ['messages', 'Messages', 'Lecteurs'],
@@ -118,7 +119,8 @@ export default function App() {
         {page === 'moderation' && <ModerationPage say={say} />}
         {page === 'readers' && allowed(me.role, page) && <ReadersPage say={say} />}
         {page === 'premium' && allowed(me.role, page) && <PremiumPage say={say} />}
-        {page === 'audit' && allowed(me.role, page) && <AuditPage />}
+        {page === 'audit' && allowed(me.role, page) && <AuditPage say={say} />}
+        {page === 'preview' && allowed(me.role, page) && <PreviewPage />}
         {page === 'ads' && allowed(me.role, page) && <AdsPage say={say} />}
         {page === 'algo' && allowed(me.role, page) && <AlgoPage say={say} />}
         {page === 'follow' && allowed(me.role, page) && <FollowPage say={say} />}
@@ -297,18 +299,6 @@ const usd = (n: number) => `${n.toLocaleString('fr-FR', { minimumFractionDigits:
 const int = (n: number) => n.toLocaleString('fr-FR');
 const pct = (part: number, all: number) => (all ? `${Math.round((part / all) * 100)} %` : '—');
 const eur = (c: number) => new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(c / 100);
-// Un passage en panne, bloqué, ou trop ancien (édition : 1 par jour ; Dernière minute : toutes les 10 min de 6 h à 23 h).
-function engineAlert(r: Dashboard['last_runs'][number] | undefined, kind: 'edition' | 'flash'): string | null {
-  if (!r) return 'Aucun passage enregistré pour l’instant.';
-  const h = (Date.now() - new Date(r.started_at).getTime()) / 3600e3;
-  if (r.status === 'error') return `Le dernier passage a planté : ${r.summary ?? 'voir IA > Historique'}`;
-  if (r.summary?.startsWith('Moteur en pause') || r.summary?.startsWith('IA coupée')) return r.summary;
-  if (r.status === 'running' && h > 0.75) return 'Le passage semble bloqué depuis plus de 45 minutes.';
-  const parisHour = Number(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', hour: 'numeric' }).format(new Date()));
-  if (kind === 'edition' && h > 26) return `Aucune édition depuis ${Math.round(h)} heures.`;
-  if (kind === 'flash' && h > 2 && parisHour >= 7 && parisHour < 23) return `Aucun passage depuis ${Math.round(h)} heures.`;
-  return null;
-}
 function DashboardPage({ go }: { go: (p: Page) => void }) {
   const [d, setD] = useState<Dashboard | null>(null);
   const [top, setTop] = useState<TopArticle[]>([]);
@@ -317,30 +307,29 @@ function DashboardPage({ go }: { go: (p: Page) => void }) {
   const [prem, setPrem] = useState<PremiumStats | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [eng, setEng] = useState<EngineStatus | null>(null);
+  const [health, setHealth] = useState<HealthLight[] | null>(null);
   useEffect(() => {
-    const load = () => Promise.all([api.engineStatus().then(setEng).catch(() => null), api.dashboard().then(setD), api.topArticles().then(setTop), api.readingStats().then(setRd).catch(() => null), api.moderationCost().then(setMod), premiumApi.stats().then(setPrem).catch(() => null)]).catch((e) => setErr(e instanceof Error ? e.message : String(e)));
+    const load = () => Promise.all([api.health().then(setHealth).catch(() => null), api.engineStatus().then(setEng).catch(() => null), api.dashboard().then(setD), api.topArticles().then(setTop), api.readingStats().then(setRd).catch(() => null), api.moderationCost().then(setMod), premiumApi.stats().then(setPrem).catch(() => null)]).catch((e) => setErr(e instanceof Error ? e.message : String(e)));
     load();
     const t = setInterval(load, 60000);
     return () => clearInterval(t);
   }, []);
   if (err) return <p className="warn">Tableau de bord indisponible : {err}. La mise à jour de la base (workflow « Installer la base ») est peut-être encore en cours.</p>;
   if (!d) return <p className="muted">Chargement…</p>;
-  const runs = (['edition', 'flash'] as const).map((k) => ({ k, r: d.last_runs.find((x) => x.kind === k) }));
   const Tile = ({ label, value, sub }: { label: string; value: string; sub?: string }) => (
     <div className="panel tile"><div className="muted small">{label}</div><div className="tile-v">{value}</div>{sub ? <div className="muted small">{sub}</div> : null}</div>
   );
   return (
     <>
       <header className="head"><div><div className="eyebrow">Tableau de bord</div><h1>Comment va TITRE</h1><p className="muted">Mis à jour chaque minute. Un lecteur actif = un appareil qui a ouvert l'app ce jour-là, avec ou sans compte.</p></div></header>
-      {runs.map(({ k, r }) => {
-        const alert = engineAlert(r, k);
-        return (
-          <button key={k} className={`status-bar ${alert ? 'off' : ''}`} style={{ width: '100%', textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'inherit' }} onClick={() => go('ai')}>
-            <b>{k === 'edition' ? 'Édition du matin' : 'Dernière minute'} : {alert ? 'problème' : 'tout va bien'}</b>
-            <span className="muted small">{alert ?? `Dernier passage ${ago(r!.started_at)} : ${r!.summary ?? 'en cours'}`}</span>
-          </button>
-        );
-      })}
+      <h2>Santé du jour</h2>
+      <p className="muted small">Si un voyant passe au rouge, GitHub vous envoie un e-mail (un ticket « Santé du jour » ouvert dans le dépôt). Fermez le ticket une fois réglé.</p>
+      {health?.map((l) => (
+        <button key={l.area} className={`status-bar ${l.problem ? 'off' : ''}`} style={{ width: '100%', textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'inherit' }} onClick={() => go(l.page as Page)}>
+          <b>{l.area} : {l.problem ? 'à regarder' : 'tout va bien'}</b>
+          <span className="muted small">{l.problem ?? l.info}</span>
+        </button>
+      ))}
       {eng ? (
         <button className={`status-bar ${eng.failing_sources.length ? 'off' : ''}`} style={{ width: '100%', textAlign: 'left', cursor: 'pointer', font: 'inherit', color: 'inherit' }} onClick={() => go('ai')}>
           <b>Aujourd'hui : {eng.articles_today} info{eng.articles_today > 1 ? 's' : ''} publiée{eng.articles_today > 1 ? 's' : ''} · {eng.flashes_today} en Dernière minute</b>
@@ -1589,9 +1578,9 @@ function MemberNotes({ id }: { id: string }) {
 }
 
 /* ---------------- Journal (admins) ---------------- */
-function AuditPage() {
+function AuditPage({ say }: { say: (m: string) => void }) {
   const [list, setList] = useState<AuditEntry[] | null>(null);
-  const [who, setWho] = useState<'all' | 'ia' | 'team' | 'app'>('all');
+  const [who, setWho] = useState<'all' | 'ia' | 'team' | 'app' | 'settings'>('all');
   useEffect(() => { api.audit().then(setList).catch(() => setList([])); }, []);
   const when = (iso: string) => new Date(iso).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const kind = (e: AuditEntry) => (e.who === 'App' ? 'app' : e.who === 'IA / moteur' ? 'ia' : 'team');
@@ -1600,9 +1589,9 @@ function AuditPage() {
     <>
       <header className="head"><div><div className="eyebrow">Journal</div><h1>Qui a fait quoi</h1><p className="muted">Chaque décision importante de l'IA et de l'équipe : publications, commentaires masqués ou rétablis, bannissements, changements de rôle et de réglages. Et les erreurs imprévues de l'app chez les lecteurs.</p></div></header>
       <div className="tabs">
-        {([['all', 'Tout'], ['ia', 'IA'], ['team', 'Équipe'], ['app', "Erreurs de l'app"]] as const).map(([k, l]) => <button key={k} className={who === k ? 'on' : ''} onClick={() => setWho(k)}>{l}</button>)}
+        {([['all', 'Tout'], ['ia', 'IA'], ['team', 'Équipe'], ['app', "Erreurs de l'app"], ['settings', 'Réglages']] as const).map(([k, l]) => <button key={k} className={who === k ? 'on' : ''} onClick={() => setWho(k)}>{l}</button>)}
       </div>
-      {!list ? <p className="muted">Chargement…</p> : !shown.length ? <p className="muted empty">Rien pour l'instant.</p> : (
+      {who === 'settings' ? <SettingHistory say={say} /> : !list ? <p className="muted">Chargement…</p> : !shown.length ? <p className="muted empty">Rien pour l'instant.</p> : (
         <table className="table">
           <thead><tr><th>Quand</th><th>Qui</th><th>Quoi</th></tr></thead>
           <tbody>{shown.map((e, i) => (
@@ -1614,6 +1603,56 @@ function AuditPage() {
           ))}</tbody>
         </table>
       )}
+    </>
+  );
+}
+
+/** Historique des réglages : chaque changement de l'équipe, avec la valeur d'avant et un retour arrière en un clic. */
+function SettingHistory({ say }: { say: (m: string) => void }) {
+  const [list, setList] = useState<SettingChange[] | null>(null);
+  const load = () => api.settingHistory().then(setList).catch(() => setList([]));
+  useEffect(() => { load(); }, []);
+  const show = (v: string | null) => (v == null ? <i className="muted">par défaut</i> : <span title={v}>{v.length > 80 ? v.slice(0, 80) + '…' : v}</span>);
+  const undo = async (c: SettingChange) => {
+    if (!confirm(`Remettre « ${c.key} » comme avant ce changement ?`)) return;
+    try { await api.setSetting(c.key, c.old_value ?? ''); say('Réglage remis comme avant'); window.dispatchEvent(new Event('titre-settings')); load(); }
+    catch (e) { say(e instanceof Error ? e.message : 'Retour arrière impossible'); }
+  };
+  if (!list) return <p className="muted">Chargement…</p>;
+  if (!list.length) return <p className="muted empty">Aucun réglage changé depuis la mise en place de l'historique. Les clés secrètes n'y figurent jamais.</p>;
+  return (
+    <table className="table">
+      <thead><tr><th>Quand</th><th>Qui</th><th>Réglage</th><th>Avant</th><th>Après</th><th /></tr></thead>
+      <tbody>{list.map((c) => (
+        <tr key={c.id}>
+          <td className="muted small">{when(c.at)}</td>
+          <td>{c.who}</td>
+          <td><b>{c.key}</b></td>
+          <td className="small">{show(c.old_value)}</td>
+          <td className="small">{show(c.new_value)}</td>
+          <td><button className="btn ghost" onClick={() => undo(c)}>Revenir à avant</button></td>
+        </tr>
+      ))}</tbody>
+    </table>
+  );
+}
+
+/* ---------------- Aperçu de l'app ---------------- */
+// La version web de l'app est publiée à côté du back office (…/AppRun/ et …/AppRun/admin/).
+const WEB_APP = `${location.origin}${location.pathname.replace(/admin(\/.*)?$/, '')}`;
+const PREVIEWS = [['gratuit', 'Lecteur gratuit', 'Sans compte ni Premium : avec les pubs et les invitations à créer un compte.'], ['premium', 'Abonné Premium', 'Sans pub, avec les éditions des jours passés.'], ['nouveau', 'Nouvel inscrit', 'Premier lancement : la présentation et le choix des rubriques.']] as const;
+function PreviewPage() {
+  const [mode, setMode] = useState<(typeof PREVIEWS)[number][0]>('gratuit');
+  const [n, setN] = useState(0);
+  return (
+    <>
+      <header className="head"><div><div className="eyebrow">Aperçu</div><h1>L'app vue par un lecteur</h1><p className="muted">La vraie app, avec le contenu publié. Rien n'est gardé ni compté dans les statistiques : chaque aperçu repart de zéro.</p></div></header>
+      <div className="tabs">
+        {PREVIEWS.map(([k, l]) => <button key={k} className={mode === k ? 'on' : ''} onClick={() => setMode(k)}>{l}</button>)}
+        <button onClick={() => setN(n + 1)}>↻ Recommencer</button>
+      </div>
+      <p className="muted small">{PREVIEWS.find((p) => p[0] === mode)![2]}</p>
+      <iframe key={mode + n} title="Aperçu de l'app" src={`${WEB_APP}?apercu=${mode}`} style={{ width: 400, maxWidth: '100%', height: 820, border: '1px solid var(--line)', borderRadius: 24, display: 'block', margin: '0 auto' }} />
     </>
   );
 }

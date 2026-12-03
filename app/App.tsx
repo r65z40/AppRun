@@ -97,7 +97,8 @@ function Main() {
   useEffect(() => {
     if (!loaded || phase !== 'splash' || localPrefs === undefined) return;
     const mine = acc.currentMe()?.prefs as Partial<Prefs> | undefined;
-    const saved = mine?.active?.length ? { ...localPrefs, ...mine } : localPrefs ?? undefined;
+    // Aperçu lecteur gratuit ou Premium : réglages par défaut, sans la présentation (gardée pour « nouveau »).
+    const saved = mine?.active?.length ? { ...localPrefs, ...mine } : localPrefs ?? (acc.PREVIEW && acc.PREVIEW !== 'nouveau' ? { active: [...RULES.default_rubrics], quota: RULES.default_quota } : undefined);
     if (saved?.active?.length) {
       // L'édition personnelle arrive avant la première carte, pour qu'elle ne change pas sous le doigt.
       fetchPicks(saved.active, saved.quota ?? RULES.default_quota, saved.perso !== false).then((r) => {
@@ -157,7 +158,7 @@ function Main() {
   // bought : le store vient de confirmer un achat, la base le saura dans quelques secondes.
   const [bought, setBought] = useState(false);
   const [showPremium, setShowPremium] = useState(false);
-  const premiumFor = (np: Prefs) => (acc.accountsOn ? acc.isPremium(me) : np.premium) || bought;
+  const premiumFor = (np: Prefs) => (acc.accountsOn ? acc.isPremium(me) : np.premium) || bought || acc.PREVIEW === 'premium';
   const premium = premiumFor(p);
   // Google AdMob (remplissage des pubs) : consentement puis démarrage, une fois dans le fil, jamais pour Premium.
   useEffect(() => { if (phase === 'feed' && !premium) startAdMob().then((on) => on && setFlashVer((v) => v + 1)); }, [phase, premium]);

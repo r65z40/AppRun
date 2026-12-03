@@ -217,3 +217,13 @@ psql "$VIDE" -tAc "select case when (public.app_config()->'rules'->>'ad_every'):
 psql "$VIDE" -tAc "select case when public.setting_int('COMMENT_RATE', 5, 1, 60) = 5 and public.setting_int('REPORTS_TO_HIDE', 3, 0, 50) = 3 then 'OK  garde-fous des commentaires : 5 par minute et masquage au 3e signalement par défaut' else 'ÉCHEC  garde-fous par défaut' end"
 psql "$VIDE" -qc "insert into app_settings (key, value) values ('COMMENT_RATE', '500'), ('REPORTS_TO_HIDE', 'abc')"
 psql "$VIDE" -tAc "select case when public.setting_int('COMMENT_RATE', 5, 1, 60) = 60 and public.setting_int('REPORTS_TO_HIDE', 3, 0, 50) = 3 then 'OK  garde-fous réglés : valeur trop grande bornée, valeur abîmée ignorée' else 'ÉCHEC  garde-fous réglés' end"
+
+echo "--- Santé du jour et historique des réglages"
+psql "$DB" -tAc "select case when jsonb_array_length(public.health()) = 4 and public.health()->0->>'area' = 'Moteur' then 'OK  santé du jour : quatre voyants, lisibles par le moteur pour l''alerte e-mail' else 'ÉCHEC  santé du jour' end"
+psql "$DB" -tAc "select case when public.health()->2->>'problem' like '% erreurs de l''app%' then 'OK  alerte à partir de 5 erreurs de l''app en 24 h' else 'ÉCHEC  voyant erreurs de l''app' end"
+A=$(psql "$DB" -tAc "select id from profiles where role = 'admin' limit 1")
+psql "$DB" -qAt -o /dev/null -c "begin; select set_config('request.jwt.claim.sub', '$A', true); select set_setting('COMMENT_RATE', '7'); select set_setting('COMMENT_RATE', '9'); select set_setting('ANTHROPIC_API_KEY', 'sk-secret'); commit;"
+psql "$DB" -qAt -o /dev/null -c "insert into app_settings (key, value) values ('MAIL_SYNCED', '{}') on conflict (key) do update set value = '{\"x\":1}'"
+psql "$DB" -tAc "select case when (select count(*) from setting_history where key = 'COMMENT_RATE') = 2 and (select old_value from setting_history order by id desc limit 1) = '7'
+  and not exists (select 1 from setting_history where key in ('ANTHROPIC_API_KEY', 'MAIL_SYNCED') or new_value like '%secret%')
+  then 'OK  historique des réglages : valeur d''avant gardée, ni clés secrètes ni écritures du moteur' else 'ÉCHEC  historique des réglages' end"
