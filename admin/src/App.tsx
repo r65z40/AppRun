@@ -8,7 +8,7 @@ import { BadgesPage } from './Badges';
 import { ReferralPage } from './Referral';
 import { BrandPage } from './Brand';
 import { CostEstimate } from './Cost';
-import { api, AUDIENCES, LINK, type AppMessage, type Audience, ENGINE_URL, type AuditEntry, type Dashboard, type EngineStatus, type ModerationCost, type Reader, type ReaderDetail, type ReaderFilter, type TopArticle, type ReadingStats, FLASH_URL, SOURCES_URL, PHOTO_TAGS, RUBRICS, type RubricHint, type Article, type Comment, type Edition, type Fact, type EngineRun, type LaunchWhat, type Flash, type Setting, type Me, type MemberNote, type Profile, type ProfileReport, type Report, type Role, type Source, type SpendDay, type Status } from './data';
+import { api, AUDIENCES, LINK, type AppMessage, type Audience, ENGINE_URL, type AuditEntry, type Dashboard, type EngineStatus, type ModerationCost, type Reader, type ReaderDetail, type ReaderFilter, type TopArticle, type ReadingStats, type Retention, FLASH_URL, SOURCES_URL, PHOTO_TAGS, RUBRICS, type RubricHint, type Article, type Comment, type Edition, type Fact, type EngineRun, type LaunchWhat, type Flash, type Setting, type Me, type MemberNote, type Profile, type ProfileReport, type Report, type Role, type Source, type SpendDay, type Status } from './data';
 
 type Page = 'dashboard' | 'readers' | 'algo' | 'follow' | 'badges' | 'referral' | 'audit' | 'edition' | 'flash' | 'messages' | 'ai' | 'moderation' | 'ads' | 'premium' | 'team' | 'settings' | 'brand';
 // Menu : une page par ligne, avec son groupe. Un groupe sans page visible n'est pas affiché.
@@ -313,12 +313,13 @@ function DashboardPage({ go }: { go: (p: Page) => void }) {
   const [d, setD] = useState<Dashboard | null>(null);
   const [top, setTop] = useState<TopArticle[]>([]);
   const [rd, setRd] = useState<ReadingStats | null>(null);
+  const [ret, setRet] = useState<Retention | null>(null);
   const [mod, setMod] = useState<ModerationCost | null>(null);
   const [prem, setPrem] = useState<PremiumStats | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [eng, setEng] = useState<EngineStatus | null>(null);
   useEffect(() => {
-    const load = () => Promise.all([api.engineStatus().then(setEng).catch(() => null), api.dashboard().then(setD), api.topArticles().then(setTop), api.readingStats().then(setRd).catch(() => null), api.moderationCost().then(setMod), premiumApi.stats().then(setPrem).catch(() => null)]).catch((e) => setErr(e instanceof Error ? e.message : String(e)));
+    const load = () => Promise.all([api.engineStatus().then(setEng).catch(() => null), api.dashboard().then(setD), api.topArticles().then(setTop), api.readingStats().then(setRd).catch(() => null), api.retention().then(setRet).catch(() => null), api.moderationCost().then(setMod), premiumApi.stats().then(setPrem).catch(() => null)]).catch((e) => setErr(e instanceof Error ? e.message : String(e)));
     load();
     const t = setInterval(load, 60000);
     return () => clearInterval(t);
@@ -356,6 +357,31 @@ function DashboardPage({ go }: { go: (p: Page) => void }) {
         <Tile label="Likes, 7 jours" value={int(d.likes_7)} />
         <Tile label="Commentaires, 7 jours" value={int(d.comments_7)} sub={`${d.reports_open} signalement${d.reports_open > 1 ? 's' : ''} en attente · ${d.banned} banni${d.banned > 1 ? 's' : ''}`} />
       </div>
+      {ret ? (
+        <>
+          <h2>Fidélité des nouveaux lecteurs</h2>
+          <p className="muted small">Sur les appareils qui ont ouvert l'app pour la première fois ces 120 derniers jours : part de ceux qui l'ont rouverte le lendemain (J1), 7 jours après (J7) et 30 jours après (J30).</p>
+          <div className="tiles">
+            {(['j1', 'j7', 'j30'] as const).map((k) => <Tile key={k} label={`Revenus à ${k.toUpperCase()}`} value={pct(ret[k].back, ret[k].n)} sub={`${int(ret[k].back)} sur ${int(ret[k].n)} nouveaux lecteurs`} />)}
+          </div>
+          {ret.weeks.length ? (
+            <table className="table">
+              <thead><tr><th>Arrivés la semaine du</th><th>Nouveaux</th><th>J1</th><th>J7</th><th>J30</th></tr></thead>
+              <tbody>{ret.weeks.map((w) => <tr key={w.wk}><td>{new Date(w.wk + 'T12:00').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</td><td>{int(w.n)}</td><td>{pct(w.b1, w.e1)}</td><td>{pct(w.b7, w.e7)}</td><td>{pct(w.b30, w.e30)}</td></tr>)}</tbody>
+            </table>
+          ) : null}
+          {ret.gone.some((g) => g.n) ? (
+            <>
+              <h3>Quand les lecteurs décrochent</h3>
+              <p className="muted small">Lecteurs partis (pas revenus depuis 14 jours) : nombre de jours où ils ont ouvert l'app avant de partir. Une grosse barre « 1 jour » = la première ouverture ne convainc pas.</p>
+              <div className="reach">{ret.gone.map((g) => {
+                const all = ret.gone.reduce((t, x) => t + x.n, 0);
+                return <div key={g.label} className="reach-row" style={{ gridTemplateColumns: '130px 1fr 48px' }}><span>{g.label}</span><div><i style={{ width: `${(g.n / all) * 100}%` }} /></div><b>{pct(g.n, all)}</b></div>;
+              })}</div>
+            </>
+          ) : null}
+        </>
+      ) : null}
       <h2>Ce qui fait réagir cette semaine</h2>
       {top.length ? (
         <table className="table">

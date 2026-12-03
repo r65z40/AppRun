@@ -1,7 +1,7 @@
 // Personnalisation de l'app : identité (nom, logo, couleurs, police), textes, notification du matin, e-mails des comptes.
 // L'app lit ces réglages à chaque ouverture (app_config) ; les e-mails partent dans Supabase toutes les 20 minutes (backend/src/mail.ts).
 import { useEffect, useState } from 'react';
-import { api, RUBRICS, type Setting } from './data';
+import { api, RUBRICS, type AbResult, type Setting } from './data';
 
 // Mêmes valeurs par défaut que dans l'app (app/src/brand.ts et app/src/theme.ts).
 const COLORS: [string, string, string][] = [
@@ -58,8 +58,8 @@ const FORMATS: [Share['format'], string, string, number][] = [
   ['square', 'Carré', 'Messages, X, LinkedIn (sans les faits)', 360],
 ];
 type Notif = typeof NOTIF_DEF;
-type Tab = 'identity' | 'share' | 'texts' | 'rules' | 'nudges' | 'notif' | 'mail' | 'legal';
-const TABS: [Tab, string][] = [['identity', 'Identité'], ['share', 'Carte de partage'], ['texts', 'Textes de l’app'], ['rules', 'Règles de l’app'], ['nudges', 'Compte et Premium'], ['notif', 'Notification'], ['mail', 'E-mails'], ['legal', 'Pages légales']];
+type Tab = 'identity' | 'share' | 'texts' | 'ab' | 'rules' | 'nudges' | 'notif' | 'mail' | 'legal';
+const TABS: [Tab, string][] = [['identity', 'Identité'], ['share', 'Carte de partage'], ['texts', 'Textes de l’app'], ['ab', 'Test A/B'], ['rules', 'Règles de l’app'], ['nudges', 'Compte et Premium'], ['notif', 'Notification'], ['mail', 'E-mails'], ['legal', 'Pages légales']];
 const isHex = (v: string) => /^#[0-9a-f]{6}$/i.test(v);
 const parse = <T,>(v: string, d: T): T => { try { return v ? { ...d, ...JSON.parse(v) } : d; } catch { return d; } };
 
@@ -86,6 +86,7 @@ export function BrandPage({ say }: { say: (m: string) => void }) {
       {tab === 'identity' ? <Identity key={get('BRAND')} raw={get('BRAND')} texts={parse(get('APP_TEXTS'), {} as Record<string, string>)} save={save} say={say} /> : null}
       {tab === 'share' ? <ShareTab key={get('BRAND')} raw={get('BRAND')} save={save} /> : null}
       {tab === 'texts' ? <Texts key={get('APP_TEXTS')} raw={get('APP_TEXTS')} save={save} /> : null}
+      {tab === 'ab' ? <AbTab key={get('AB_TEST')} raw={get('AB_TEST')} texts={parse(get('APP_TEXTS'), {} as Record<string, string>)} save={save} say={say} /> : null}
       {tab === 'notif' ? <NotifTab key={get('NOTIFICATIONS')} raw={get('NOTIFICATIONS')} brand={parse(get('BRAND'), { name: 'TITRE' } as Brand).name || 'TITRE'} save={save} /> : null}
       {tab === 'mail' ? <Mail get={get} save={save} /> : null}
       {tab === 'legal' ? <Legal get={get} save={save} /> : null}
@@ -300,6 +301,88 @@ function Texts({ raw, save }: { raw: string; save: Save }) {
         <button className="btn ghost" disabled={!raw} onClick={() => save('APP_TEXTS', '', 'Textes d’origine rétablis')}>Revenir aux textes d’origine</button>
         <button className="btn primary" disabled={!changed} onClick={() => save('APP_TEXTS', Object.keys(clean).length ? JSON.stringify(clean) : '')}>Enregistrer</button>
       </div>
+    </section>
+  );
+}
+
+/* ---------- Test A/B ---------- */
+type Ab = { id: string; on: boolean; kind: 'text' | 'order'; key?: string; b?: string; started: string };
+const ORDER_A = 'Les plus importantes en tête (habituel)';
+const ORDER_B = 'Les plus récentes en tête';
+
+/** Verdict simple (test de deux proportions à 95 %) sur le retour dans la semaine, sinon le lendemain. */
+function abVerdict(r: AbResult[]): string {
+  const [a, b] = [r.find((x) => x.variant === 'A'), r.find((x) => x.variant === 'B')];
+  if (!a || !b) return 'Pas encore de lecteurs dans les deux versions.';
+  const week = a.e7 >= 100 && b.e7 >= 100;
+  const [na, ka, nb, kb] = week ? [a.e7, a.b7, b.e7, b.b7] : [a.e1, a.b1, b.e1, b.b1];
+  if (na < 100 || nb < 100) return 'Trop tôt pour conclure : il faut au moins 100 lecteurs par version (un jour après leur arrivée).';
+  const pa = ka / na, pb = kb / nb, p = (ka + kb) / (na + nb);
+  const z = (pb - pa) / Math.sqrt(p * (1 - p) * (1 / na + 1 / nb) || 1);
+  const pts = Math.round(Math.abs(pb - pa) * 100);
+  const what = week ? 'reviennent dans la semaine' : 'reviennent le lendemain';
+  if (Math.abs(z) < 1.96) return `Pas de différence nette pour l’instant (${pts} point${pts > 1 ? 's' : ''} d’écart, peut-être le hasard). Laissez tourner.`;
+  return `Version ${z > 0 ? 'B' : 'A'} gagnante : ses lecteurs ${what} plus souvent (+${pts} point${pts > 1 ? 's' : ''}, différence nette).`;
+}
+
+function AbTab({ raw, texts, save, say }: { raw: string; texts: Record<string, string>; save: Save; say: (m: string) => void }) {
+  const ab: Ab | null = raw ? parse(raw, {} as Ab) : null;
+  const [what, setWhat] = useState('order');
+  const [b, setB] = useState('');
+  const [res, setRes] = useState<AbResult[] | null>(null);
+  useEffect(() => { if (ab?.id) api.abResults().then(setRes).catch((e) => say(e instanceof Error ? e.message : 'Résultats indisponibles')); }, [ab?.id]);
+  const txt = (k?: string) => TEXTS.find((t) => t[0] === k);
+  const current = (k?: string) => texts[k ?? ''] || txt(k)?.[2] || '';
+  const label = (x: Ab) => (x.kind === 'order' ? 'Ordre des cartes' : txt(x.key)?.[1] ?? x.key);
+  const start = () => save('AB_TEST', JSON.stringify({ id: Date.now().toString(36), on: true, kind: what === 'order' ? 'order' : 'text', ...(what === 'order' ? {} : { key: what, b: b.trim() }), started: new Date().toISOString() }), 'Test lancé : la moitié des lecteurs voit la version B à la prochaine ouverture');
+  const stop = () => save('AB_TEST', JSON.stringify({ ...ab, on: false }), 'Test arrêté : tout le monde revoit la version A');
+  const keepB = async () => { if (ab?.key && (await save('APP_TEXTS', JSON.stringify({ ...texts, [ab.key]: ab.b }), 'Version B gardée pour tout le monde'))) await stop(); };
+  const p = (k: number, n: number) => (n ? `${Math.round((k / n) * 100)} %` : '—');
+  return (
+    <section className="panel settings">
+      <h2>Test A/B</h2>
+      <p className="muted small">Un test à la fois. La moitié des appareils, tirée au hasard, voit la version B ; l’autre moitié garde la version A. On compare ensuite combien reviennent le lendemain et dans la semaine.</p>
+      {ab ? (
+        <>
+          <div className="setting column">
+            <div><b>{ab.on ? 'En cours' : 'Arrêté'} : {label(ab)}</b> <span className="muted small">depuis le {new Date(ab.started).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}</span></div>
+            <div className="muted small">A : {ab.kind === 'order' ? ORDER_A : current(ab.key)}</div>
+            <div className="muted small">B : {ab.kind === 'order' ? ORDER_B : ab.b}</div>
+          </div>
+          {res ? (
+            <>
+              <table className="table">
+                <thead><tr><th>Version</th><th>Lecteurs</th><th>Revenus le lendemain</th><th>Revenus dans la semaine</th><th>Infos vues par jour</th></tr></thead>
+                <tbody>{res.map((r) => <tr key={r.variant}><td>{r.variant}</td><td>{r.readers.toLocaleString('fr-FR')}</td><td>{p(r.b1, r.e1)}</td><td>{p(r.b7, r.e7)}</td><td>{r.seen == null ? '—' : r.seen.toLocaleString('fr-FR')}</td></tr>)}</tbody>
+              </table>
+              <p><b>{abVerdict(res)}</b></p>
+            </>
+          ) : null}
+          <div className="setting-actions">
+            {ab.on ? <button className="btn ghost" onClick={stop}>Arrêter le test</button> : <button className="btn ghost" onClick={() => save('AB_TEST', '', 'Test effacé')}>Effacer et préparer un nouveau test</button>}
+            {ab.on && ab.kind === 'text' ? <button className="btn primary" onClick={keepB}>Garder la version B pour tout le monde</button> : null}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="setting column">
+            <div><b>Ce que vous testez</b></div>
+            <select value={what} onChange={(e) => { setWhat(e.target.value); setB(''); }} aria-label="Ce que vous testez">
+              <option value="order">Ordre des cartes (TITRES, Mon édition, rubriques)</option>
+              {TEXTS.map(([k, l]) => <option key={k} value={k}>Texte : {l}</option>)}
+            </select>
+          </div>
+          <div className="setting column">
+            <div className="muted small">Version A (actuelle) : {what === 'order' ? ORDER_A : current(what)}</div>
+            {what === 'order'
+              ? <div className="muted small">Version B : {ORDER_B}. Mêmes infos, seul l’ordre change.</div>
+              : <textarea rows={2} maxLength={txt(what)?.[3] ?? 200} placeholder="Version B" value={b} onChange={(e) => setB(e.target.value)} aria-label="Version B" />}
+          </div>
+          <div className="setting-actions">
+            <button className="btn primary" disabled={what !== 'order' && !b.trim()} onClick={start}>Lancer le test</button>
+          </div>
+        </>
+      )}
     </section>
   );
 }

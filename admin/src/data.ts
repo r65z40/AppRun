@@ -80,6 +80,13 @@ export type AuditEntry = { at: string; who: string; action: string; target: stri
 export type ModerationCost = { judged: number; input: number; output: number; cost: number };
 export type TopArticle = { title: string; rubric_id: string; likes: number; comments: number };
 export type ReadingStats = { articles: { title: string; rubric_id: string; readers: number; median_s: number | null; opened: number; finished: number }[]; days: number; reach: { n: number; days: number }[] };
+export type Retention = {
+  j1: { n: number; back: number }; j7: { n: number; back: number }; j30: { n: number; back: number };
+  /** Par semaine de première ouverture : e = lecteurs dont le jour J+N est passé, b = revenus ce jour-là. */
+  weeks: { wk: string; n: number; e1: number; b1: number; e7: number; b7: number; e30: number; b30: number }[];
+  gone: { label: string; n: number }[];
+};
+export type AbResult = { variant: 'A' | 'B'; readers: number; e1: number; b1: number; e7: number; b7: number; seen: number | null };
 export type EngineStatus = {
   paused: boolean; paused_until: string | null; paused_at: string | null; paused_by: string | null; ai_off: boolean;
   articles_today: number; flashes_today: number; last_published: string | null;
@@ -156,6 +163,8 @@ export interface Api {
   engineStatus(): Promise<EngineStatus>;
   topArticles(): Promise<TopArticle[]>;
   readingStats(): Promise<ReadingStats>;
+  retention(): Promise<Retention>;
+  abResults(): Promise<AbResult[]>;
   moderationCost(): Promise<ModerationCost>;
   readers(search: string, filter?: ReaderFilter, page?: number): Promise<Reader[]>;
   readerDetail(id: string): Promise<ReaderDetail>;
@@ -341,6 +350,8 @@ function supabaseApi(sb: SupabaseClient): Api {
     launchEngine: async (what) => ok(await sb.rpc('launch_engine', { what })) as { ok: boolean; reason?: 'token' | 'recent' },
     topArticles: async () => ok(await sb.rpc('top_articles')) as TopArticle[],
     readingStats: async () => ok(await sb.rpc('reading_stats')) as ReadingStats,
+    retention: async () => ok(await sb.rpc('retention')) as Retention,
+    abResults: async () => ok(await sb.rpc('ab_results')) as AbResult[],
     moderationCost: async () => ok(await sb.rpc('moderation_cost')) as ModerationCost,
     readers: async (search, filter = 'all', page = 0) => ok(await sb.rpc('admin_users', { search, filter, page })) as Reader[],
     readerDetail: async (id) => ok(await sb.rpc('admin_user_detail', { uid: id })) as ReaderDetail,
