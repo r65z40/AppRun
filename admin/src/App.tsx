@@ -1346,6 +1346,18 @@ function RubricHintsPanel({ say }: { say: (m: string) => void }) {
 const muted = (iso: string) => (iso === 'infinity' ? 'Commentaires coupés' : `Suspendu jusqu'au ${until(iso)}`);
 const until = (iso: string) => new Date(iso).toLocaleString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+/** Gravité sans IA : chaque signalement compte 2, chaque commentaire de l'auteur déjà masqué en 30 jours compte 3. */
+const gravity = (rs: Report[]) => rs.length * 2 + (rs[0].author_hidden ?? 0) * 3;
+const GRAVITY: [number, string, string][] = [[7, 'Urgent', 'rejected'], [4, 'À voir vite', 'ready'], [0, 'Léger', '']];
+/** Réponses types : un tap masque le commentaire, classe le signalement et prévient l'auteur à sa prochaine ouverture. */
+const REPLIES: { label: string; msg: string; suspend?: boolean }[] = [
+  { label: 'Insulte', msg: 'Commentaire masqué : les insultes et attaques personnelles ne sont pas acceptées.' },
+  { label: 'Haine', msg: 'Commentaire masqué : les propos haineux ou discriminatoires ne sont pas acceptés. Commentaires suspendus 7 jours.', suspend: true },
+  { label: 'Spam ou pub', msg: 'Commentaire masqué : la publicité et les messages répétés ne sont pas acceptés.' },
+  { label: 'Hors sujet', msg: "Commentaire masqué : les commentaires doivent parler de l'info." },
+  { label: 'Fausse info', msg: 'Commentaire masqué : il contenait une information fausse ou trompeuse.' },
+];
+
 function ModerationPage({ say }: { say: (m: string) => void }) {
   const [reports, setReports] = useState<Report[]>([]);
   const [profiles, setProfiles] = useState<ProfileReport[]>([]);
@@ -1377,11 +1389,19 @@ function ModerationPage({ say }: { say: (m: string) => void }) {
   const grouped = useMemo(() => {
     const m = new Map<string, Report[]>();
     reports.forEach((r) => m.set(r.comment_id, [...(m.get(r.comment_id) ?? []), r]));
-    return [...m.values()];
+    return [...m.values()].sort((a, b) => gravity(b) - gravity(a));
   }, [reports]);
+  const reply = (rs: Report[], r: (typeof REPLIES)[number]) => {
+    const c = rs[0].comment;
+    act(async () => {
+      await api.resolveReport(rs[0], true);
+      if (c) await api.warn(c.user_id, r.msg);
+      if (c && r.suspend) await api.suspend(c.user_id, 7, r.label);
+    }, `Masqué · ${r.label}`);
+  };
   return (
     <>
-      <header className="head"><div><div className="eyebrow">Modération</div><h1>Commentaires</h1><p className="muted">70 caractères maximum, signalables par les lecteurs. Les insultes sont refusées automatiquement (liste modifiable dans Réglages). Un commentaire masqué disparaît de l'app ; un lecteur suspendu ne commente plus pendant quelques jours ; un lecteur banni, plus jamais.</p></div></header>
+      <header className="head"><div><div className="eyebrow">Modération</div><h1>Commentaires</h1><p className="muted">Les signalements sont rangés du plus grave au plus léger (nombre de signalements et commentaires de l'auteur déjà masqués). 70 caractères maximum, signalables par les lecteurs. Les insultes sont refusées automatiquement (liste modifiable dans Réglages). Un commentaire masqué disparaît de l'app ; un lecteur suspendu ne commente plus pendant quelques jours ; un lecteur banni, plus jamais.</p></div></header>
       <div className="tabs">
         <button className={tab === 'reports' ? 'on' : ''} onClick={() => setTab('reports')}>Signalements <b>{grouped.length}</b></button>
         <button className={tab === 'profiles' ? 'on' : ''} onClick={() => setTab('profiles')}>Profils signalés <b>{profiles.length}</b></button>
@@ -1391,12 +1411,16 @@ function ModerationPage({ say }: { say: (m: string) => void }) {
       {tab === 'reports' ? (
         grouped.length ? grouped.map((rs) => {
           const c = rs[0].comment;
+          const [, level, tone] = GRAVITY.find(([min]) => gravity(rs) >= min)!;
+          const past = rs[0].author_hidden ?? 0;
           return (
             <article key={rs[0].comment_id} className="card">
               <div className="body">
-                <div className="line"><span className="pill rejected">{rs.length} signalement{rs.length > 1 ? 's' : ''}</span><span className="muted small">{rs.map((r) => r.reason).filter(Boolean).join(' · ')}</span></div>
+                <div className="line"><span className={`pill ${tone}`}>{level}</span><span className="muted small">{rs.length} signalement{rs.length > 1 ? 's' : ''}{past ? ` · ${past} commentaire${past > 1 ? 's' : ''} déjà masqué${past > 1 ? 's' : ''} en 30 jours` : ''}{rs.some((r) => r.reason) ? ` · ${rs.map((r) => r.reason).filter(Boolean).join(' · ')}` : ''}</span></div>
                 <h3>« {c?.text ?? 'Commentaire supprimé'} »</h3>
                 <p className="muted small">{c?.pseudo ?? 'anonyme'} · sur « {c?.article_title ?? '…'} » · {ago(c?.created_at ?? null)}</p>
+                <div className="line"><span className="muted small">Masquer et prévenir l'auteur :</span>
+                  {REPLIES.map((r) => <button key={r.label} className="btn sm" title={r.msg} onClick={() => reply(rs, r)}>{r.label}</button>)}</div>
               </div>
               <div className="btns">
                 <button className="btn primary sm" onClick={async () => { await api.resolveReport(rs[0], true); load(); say('Commentaire masqué'); }}>Masquer</button>
