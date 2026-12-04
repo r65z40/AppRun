@@ -9,6 +9,7 @@
     "flash": "tsx src/flash.ts",
     "sources": "tsx src/sources.ts",
     "mail": "tsx src/mail.ts",
+    "envois": "tsx src/broadcast.ts",
     "health": "tsx src/health.ts",
     "setup-sql": "bash scripts/setup-sql.sh",
     "install-db": "tsx src/install.ts"
@@ -16,11 +17,13 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.12.0",
     "fast-xml-parser": "^5.12.1",
+    "nodemailer": "^10.6.3",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"

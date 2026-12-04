@@ -8,3 +8,9 @@ console.log(ok && x === '<p>Salut</p>' ? "OK  modèle d'e-mail : bouton, nom et 
 const u = linkUrls('https://r65z40.github.io/AppRun');
 console.log(u.join(',') === 'https://r65z40.github.io/AppRun/,https://r65z40.github.io/AppRun/**,https://r65z40.github.io/AppRun/admin/,https://r65z40.github.io/AppRun/admin/**' && linkUrls('').length === 0
   ? "OK  liens des e-mails : retour autorisé vers l'app web et le back office" : `ÉCHEC  adresses de retour : ${u}`);
+
+// Newsletter : titres du jour, bouton vers l'app, désabonnement toujours présent, texte échappé.
+import { newsletter } from '../src/mail-template.js';
+const n = newsletter('Bonjour,\n\nL’essentiel de {nom} :\n\n{titres}\n\n{lien}', ['Budget <adopté>'], 'https://x.test/', 'https://x.test/?desabo=abc', { name: 'Brief', accent: '#E0457B' });
+console.log(n.html.includes('<li>Budget &lt;adopté&gt;</li>') && n.html.includes('Lire sur Brief') && n.html.includes('?desabo=abc') && n.text.includes('• Budget <adopté>') && n.text.includes('Se désabonner : https://x.test/?desabo=abc')
+  ? 'OK  newsletter : titres du jour, bouton vers l’app, lien de désabonnement' : `ÉCHEC  newsletter : ${n.html}`);

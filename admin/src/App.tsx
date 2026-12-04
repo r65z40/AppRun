@@ -4,13 +4,14 @@ import { premiumApi, type PremiumStats } from './premium-data';
 import { AdsPage } from './Ads';
 import { AlgoPage, ReaderTaste } from './Algo';
 import { FollowPage } from './Follow';
+import { BroadcastPage } from './Broadcast';
 import { BadgesPage } from './Badges';
 import { ReferralPage } from './Referral';
 import { BrandPage } from './Brand';
 import { CostEstimate } from './Cost';
 import { api, AUDIENCES, LINK, type AppMessage, type Audience, ENGINE_URL, type AuditEntry, type Dashboard, type EngineStatus, type HealthLight, type SettingChange, type ModerationCost, type Reader, type ReaderDetail, type ReaderFilter, type TopArticle, type ReadingStats, type Retention, FLASH_URL, SOURCES_URL, PHOTO_TAGS, RUBRICS, type RubricHint, type Article, type Comment, type Edition, type Fact, type EngineRun, type LaunchWhat, type Flash, type Setting, type Me, type MemberNote, type Profile, type ProfileReport, type Report, type Role, type Source, type SpendDay, type Status } from './data';
 
-type Page = 'dashboard' | 'preview' | 'readers' | 'algo' | 'follow' | 'badges' | 'referral' | 'audit' | 'edition' | 'flash' | 'messages' | 'ai' | 'moderation' | 'ads' | 'premium' | 'team' | 'settings' | 'brand';
+type Page = 'dashboard' | 'preview' | 'readers' | 'algo' | 'follow' | 'newsletter' | 'push' | 'badges' | 'referral' | 'audit' | 'edition' | 'flash' | 'messages' | 'ai' | 'moderation' | 'ads' | 'premium' | 'team' | 'settings' | 'brand';
 // Menu : une page par ligne, avec son groupe. Un groupe sans page visible n'est pas affiché.
 const PAGES: [Page, string, string][] = [
   ['dashboard', 'Tableau de bord', ''],
@@ -23,6 +24,8 @@ const PAGES: [Page, string, string][] = [
   ['messages', 'Messages', 'Lecteurs'],
   ['algo', 'Algorithme', 'Lecteurs'],
   ['follow', 'Sujets suivis', 'Lecteurs'],
+  ['newsletter', 'Newsletter', 'Lecteurs'],
+  ['push', 'Notifications push', 'Lecteurs'],
   ['badges', 'Reconnaissance', 'Lecteurs'],
   ['referral', 'Parrainage', 'Lecteurs'],
   ['ads', 'Publicité', 'Revenus'],
@@ -45,7 +48,7 @@ const ago = (iso: string | null) => {
   return m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `il y a ${Math.round(m / 1440)} j`;
 };
 // Modération : seulement les commentaires. Rédaction : tout sauf les lecteurs, l'algorithme, la publicité, les abonnements, l'équipe, le journal et les réglages.
-const ADMIN_ONLY: Page[] = ['readers', 'algo', 'follow', 'badges', 'referral', 'ads', 'premium', 'team', 'audit', 'settings', 'brand'];
+const ADMIN_ONLY: Page[] = ['readers', 'algo', 'follow', 'newsletter', 'push', 'badges', 'referral', 'ads', 'premium', 'team', 'audit', 'settings', 'brand'];
 const allowed = (role: Role, p: Page) => role === 'admin' || (role === 'editor' ? !ADMIN_ONLY.includes(p) : p === 'moderation');
 const plain = (s: string) => s.replace(/<\/?b>/g, '');
 /** Recherche sans accents ni majuscules. */
@@ -124,6 +127,7 @@ export default function App() {
         {page === 'ads' && allowed(me.role, page) && <AdsPage say={say} />}
         {page === 'algo' && allowed(me.role, page) && <AlgoPage say={say} />}
         {page === 'follow' && allowed(me.role, page) && <FollowPage say={say} />}
+        {(page === 'newsletter' || page === 'push') && allowed(me.role, page) && <BroadcastPage kind={page === 'push' ? 'push' : 'mail'} say={say} />}
         {page === 'badges' && allowed(me.role, page) && <BadgesPage say={say} />}
         {page === 'referral' && allowed(me.role, page) && <ReferralPage say={say} go={setPage} />}
         {page === 'team' && allowed(me.role, page) && <TeamPage say={say} me={me} />}

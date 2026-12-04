@@ -120,10 +120,14 @@ export async function enablePush(ask = true): Promise<boolean> {
   }
 }
 
+let lastTap = ''; // getLastNotificationResponseAsync rend la même notification à chaque ouverture
 /** Appui sur une alerte : ouvre la frise du sujet. Renvoie de quoi arrêter l'écoute. */
 export function onAlertTap(open: (topic: string) => void): () => void {
   if (Platform.OS === 'web') return () => {};
   const go = (r: Notifications.NotificationResponse | null) => {
+    // Notification envoyée depuis le back office (Notifications push) : on compte qu'elle a été touchée.
+    const b = r?.notification.request.content.data?.broadcast;
+    if (typeof b === 'number' && r!.notification.request.identifier !== lastTap) { lastTap = r!.notification.request.identifier; acc.rpc('broadcast_opened', { b }).catch(() => {}); }
     const t = r?.notification.request.content.data?.topic;
     if (typeof t === 'string' && t) open(t);
   };

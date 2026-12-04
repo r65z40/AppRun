@@ -9,7 +9,7 @@ import { BadgeList, SavedTime } from './Badges';
 import { Invite } from './Invite';
 import type { ReaderCard } from './types';
 import { feel } from './feel';
-import { blockedCount, deleteAccount, pendingReferral, readerCard, setShowBadges, resendConfirm, resetPassword, setPseudo, signIn, signOut, signUp, unblockAll, updatePassword, useMe, UserError } from './account';
+import { rpc, blockedCount, deleteAccount, pendingReferral, readerCard, setShowBadges, resendConfirm, resetPassword, setPseudo, signIn, signOut, signUp, unblockAll, updatePassword, useMe, UserError } from './account';
 
 const DRAWER = Easing.bezier(0.32, 0.72, 0, 1);
 type Mode = 'in' | 'up' | 'confirm' | 'pseudo' | 'me' | 'newpass' | 'sent';
@@ -33,7 +33,8 @@ export function Account({ W, reason, start, onClose, onReady, onToast }: {
   const [blocked, setBlocked] = useState(0);
   const [sure, setSure] = useState(false); // suppression du compte : un second toucher confirme
   const [card, setCard] = useState<ReaderCard | null>(null);
-  useEffect(() => { if (mode === 'me') { blockedCount().then(setBlocked); readerCard().then(setCard); } }, [mode]);
+  const [news, setNews] = useState<boolean | null>(null); // case « Recevoir la newsletter » (null = pas encore lue)
+  useEffect(() => { if (mode === 'me') { blockedCount().then(setBlocked); readerCard().then(setCard); rpc<boolean>('newsletter_me', {}).then(setNews).catch(() => {}); } }, [mode]);
   const x = useSharedValue(W);
   useEffect(() => { x.value = withTiming(0, { duration: DRAWER_MS, easing: DRAWER }); }, []);
   const a = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
@@ -157,7 +158,13 @@ export function Account({ W, reason, start, onClose, onReady, onToast }: {
             <>
               <View style={styles.rows}>
                 <View style={styles.row}><Text style={styles.rl}>Pseudo</Text><Text style={styles.rv}>{me.pseudo}</Text></View>
-                <View style={[styles.row, { borderBottomWidth: 0 }]}><Text style={styles.rl}>Adresse</Text><Text style={styles.rv} numberOfLines={1}>{me.email}</Text></View>
+                <View style={[styles.row, news === null ? { borderBottomWidth: 0 } : null]}><Text style={styles.rl}>Adresse</Text><Text style={styles.rv} numberOfLines={1}>{me.email}</Text></View>
+                {news === null ? null : (
+                  <View style={[styles.row, { borderBottomWidth: 0 }]}>
+                    <Text style={styles.rl}>Recevoir la newsletter</Text>
+                    <Toggle label="Recevoir la newsletter" on={news} onPress={() => run(async () => { setNews(await rpc<boolean>('newsletter_set', { on_: !news })); feel('select'); })} />
+                  </View>
+                )}
               </View>
               {card ? (
                 <>
