@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Vide = passage normal ; test = passage à blanc, rien publié'
+        description: 'Vide = passage normal ; test = passage à blanc, rien publié ; envois = seulement newsletter et notifications'
         required: false
 
 concurrency: flash
@@ -34,6 +34,7 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - name: Chercher les infos de dernière minute
+        if: ${{ inputs.mode != 'envois' }}
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -48,6 +49,12 @@ jobs:
           # Les liens des e-mails ramènent vers l'app web et le back office publiés ici.
           PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
         run: npm run mail
+      - name: Envoyer la newsletter et les notifications prévues dans le back office
+        if: ${{ !cancelled() }}
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+        run: npm run envois
       - name: Santé du jour (e-mail si quelque chose coince)
         if: ${{ !cancelled() }}
         env:

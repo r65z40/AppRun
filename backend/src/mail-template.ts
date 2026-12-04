@@ -36,3 +36,19 @@ export function linkUrls(pages: string): string[] {
   return [base, `${base}**`, `${base}admin/`, `${base}admin/**`];
 }
 
+
+/**
+ * Newsletter : texte simple du back office -> HTML et texte brut. {nom} = nom de l'app, {titres} = les titres du jour,
+ * {lien} = bouton vers l'app. Un lien de désabonnement est toujours ajouté en bas (obligatoire).
+ */
+export function newsletter(body: string, titles: string[], app: string, unsub: string, b = brand()) {
+  const button = (u: string) => `<p><a href="${esc(u)}" style="display:inline-block;background:${b.accent};color:#fff;padding:12px 22px;border-radius:999px;text-decoration:none;font-weight:600">Lire sur ${esc(b.name)}</a></p>`;
+  const list = titles.length ? `<ul>${titles.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '';
+  const fill = (s: string) => s.replaceAll('{nom}', esc(b.name)).replaceAll('{titres}', list).replaceAll('{lien}', app ? button(app) : '');
+  const html = /<[a-z]/i.test(body) ? fill(body)
+    : esc(body).split(/\n{2,}/).map((p) => (['{titres}', '{lien}'].includes(p.trim()) ? fill(p.trim()) : `<p>${fill(p).replace(/\n/g, '<br>')}</p>`)).join('');
+  const foot = `<p style="font-size:13px;color:#77708a;margin-top:32px">Vous recevez cet e-mail car vous êtes abonné à la newsletter ${esc(b.name)}. <a href="${esc(unsub)}" style="color:#77708a">Se désabonner</a></p>`;
+  const text = body.replace(/<[^>]+>/g, '').replaceAll('{nom}', b.name).replaceAll('{titres}', titles.map((t) => `• ${t}`).join('\n')).replaceAll('{lien}', app)
+    + `\n\n—\nSe désabonner : ${unsub}`;
+  return { html: `<div style="font-family:Helvetica,Arial,sans-serif;font-size:16px;line-height:1.5;color:#1a1530;max-width:560px">${html}${foot}</div>`, text };
+}
