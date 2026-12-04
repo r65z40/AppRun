@@ -485,8 +485,10 @@ select :'ok1'::boolean and :'ok2'::boolean and :'ok3'::boolean
 \endif
 
 -- Erreurs de l'app (0046) : enregistrées sans compte, visibles dans le Journal, au plus 100 par heure.
+-- (0050) Appareil déjà venu un jour précédent : l'erreur compte pour l'alerte ; appareil inconnu : notée à part.
+insert into visits (day, device) values (current_date - 3, 'appareil-test-1');
 set role anon;
-select app_error('Test plantage', 'pile', 'ios 18') from generate_series(1, 105);
+select app_error('Test plantage', 'pile', 'ios 18', 'appareil-test-1') from generate_series(1, 105);
 reset role;
 select (select count(*) from audit_log where action = 'Erreur dans l''app') = 100
    and (select target from audit_log where action = 'Erreur dans l''app' limit 1) = 'ios 18' as ok \gset
@@ -494,4 +496,16 @@ select (select count(*) from audit_log where action = 'Erreur dans l''app') = 10
 \echo OK  erreurs de l’app enregistrées et limitées
 \else
 \echo ÉCHEC  erreurs de l’app
+\endif
+begin;
+delete from audit_log where action = 'Erreur dans l''app';
+set local role anon;
+select app_error('Fausse erreur', null, 'ios 18', 'inconnu-123');
+reset role;
+select (select target from audit_log where action = 'Erreur dans l''app') = 'ios 18 · appareil inconnu' as ok \gset
+rollback;
+\if :ok
+\echo OK  erreur venue d un appareil inconnu notée à part, sans alerte e-mail
+\else
+\echo ÉCHEC  erreur d'un appareil inconnu
 \endif

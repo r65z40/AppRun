@@ -238,3 +238,18 @@ psql "$DB" -qc "update profiles set premium = false, premium_until = null where 
 psql "$DB" -qtAc "begin; set local request.jwt.claim.sub = '$U'; set local role authenticated;
   insert into comments (article_id, user_id, text, created_at) select id, '$U', 'antidaté', '2000-01-01' from articles where status = 'published' limit 1 returning case when created_at > now() - interval '1 minute' then 'OK  commentaire daté par le serveur, pas par le lecteur' else 'ÉCHEC  commentaire antidaté' end; rollback;" | grep -E '^(OK|ÉCHEC)'
 psql "$DB" -tAc "select public.ping('x'); select case when not exists (select 1 from visits where device = 'x') then 'OK  identifiant d''appareil trop court ignoré' else 'ÉCHEC  ping sans contrôle' end" | grep -E '^(OK|ÉCHEC)'
+
+echo "--- Sécurité, suite (0050)"
+OLD=$(psql "$DB" -tAc "select (current_date - 20)::text")
+psql "$DB" -qc "insert into editions (date) values ('$OLD') on conflict do nothing" -c "update articles set edition_date = '$OLD' where id = (select id from articles where status = 'published' limit 1)"
+P=$(psql "$DB" -tAc "select id from profiles where role = 'reader' and pseudo is not null and not banned limit 1")
+psql "$DB" -tAc "begin; set local role anon; select case when not exists (select 1 from articles where edition_date = '$OLD') and exists (select 1 from articles where status = 'published') then 'OK  ancien jour fermé sans Premium, jours récents ouverts' else 'ÉCHEC  anciens jours lisibles sans Premium' end; rollback;" | grep -E '^(OK|ÉCHEC)'
+psql "$DB" -qc "update profiles set premium = true, premium_until = null where id = '$P'"
+psql "$DB" -tAc "begin; set local request.jwt.claim.sub = '$P'; set local role authenticated; select case when exists (select 1 from articles where edition_date = '$OLD') then 'OK  Premium lit les anciens jours' else 'ÉCHEC  Premium bloqué' end; rollback;" | grep -E '^(OK|ÉCHEC)'
+psql "$DB" -qc "update profiles set premium = false where id = '$P'"
+A1=$(psql "$DB" -tAc "select id from articles where status = 'published' and not sensitive and edition_date > current_date - 7 limit 1")
+PS=$(psql "$DB" -tAc "select pseudo from profiles where id = '$P'")
+G=$(psql "$DB" -tAc "begin; set local request.jwt.claim.sub = '$P'; set local role authenticated; select public.create_gift('$A1', '  Lis ça  '); commit;" | grep -E '^[0-9a-f-]{36}$')
+psql "$DB" -tAc "begin; set local role anon; select case when public.gift('$G')->>'mot' = 'Lis ça' and public.gift('$G')->>'de' = '$PS' and public.gift(gen_random_uuid()) is null then 'OK  info offerte : petit mot et pseudo gardés par la base' else 'ÉCHEC  info offerte' end; rollback;" | grep -E '^(OK|ÉCHEC)'
+{ psql "$DB" -tAc "select public.create_gift('$A1', 'connard')" 2>&1 || true; } | grep -q "mot interdit" && echo "OK  petit mot insultant refusé" || echo "ÉCHEC  petit mot insultant accepté"
+{ psql "$DB" -qc "update profiles set prefs = jsonb_build_object('x', repeat('a', 20000)) where id = '$P'" 2>&1 || true; } | grep -q "profiles_prefs_size" && echo "OK  réglages d'un compte limités à 16 Ko" || echo "ÉCHEC  taille des réglages"

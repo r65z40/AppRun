@@ -26,7 +26,7 @@ import { syncWidget } from './src/headline';
 import { dayLabel, isoDay, shortDay } from './src/dates';
 import { WEEK, loadArticle, loadConfig, loadEdition, loadFlashes, loadSaved, loadMessages, remoteConfigured, weekScore, type AppMessage } from './src/remote';
 import { Account } from './src/Account';
-import { GiftCta, GiftNote, GiftRow, takeGift } from './src/Invite';
+import { GiftCta, GiftNote, GiftRow, openGift, takeGift, type Gift } from './src/Invite';
 import { Premium } from './src/Premium';
 import { ShareCardHost } from './src/ShareCard';
 import { storeLogin } from './src/purchases';
@@ -250,14 +250,17 @@ function Main() {
   // Une info de la frise s'ouvre en grand par-dessus la frise (on y revient en fermant) ; une info d'un autre jour est chargée à part.
   const openFromTimeline = async (id: string) => {
     const a = RUBRICS.flatMap((r) => r.items).find((x) => x.id === id) ?? await loadArticle(id);
+    // Sans Premium, la base ne donne que les infos des 7 derniers jours.
+    if (!a && !premium) { showToast('Les infos plus anciennes sont réservées à Premium.'); return true; }
     if (!a) return false;
     openRead(a);
     return true;
   };
   // Info offerte par un ami (lien web) : ouverte en grand dès la fin de l'écran de lancement, même avant la présentation.
-  const [gift] = useState(takeGift);
+  const [giftId] = useState(takeGift);
+  const [gift, setGift] = useState<Gift | null>(null);
   const splash = phase === 'splash';
-  useEffect(() => { if (gift && !splash) loadArticle(gift.id).then((a) => a && openRead(a)); }, [splash]);
+  useEffect(() => { if (giftId && !splash) openGift(giftId).then((o) => { if (o) { setGift(o.g); openRead(o.a); } }); }, [splash]);
   // De temps en temps, pendant la lecture : proposer un compte (sans compte) ou Premium (compte gratuit).
   // Au plus une fois par ouverture, après quelques infos lues, et pas plus d'une fois tous les N jours (réglable).
   const nudged = useRef(false);
